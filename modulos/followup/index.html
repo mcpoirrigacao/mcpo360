@@ -31,6 +31,12 @@ header.app-header .week-box{padding:2px 6px!important;gap:6px!important}
 header.app-header .sync-status{display:inline-block}
 header.app-header .mod-switch{order:0;margin:3px 0!important;padding:2px!important;gap:2px!important}
 header.app-header .mod-switch button{padding:3px 9px!important;font-size:12px!important;line-height:1.3!important}
+.seg-toggle{all:unset;cursor:pointer;font-weight:inherit;color:inherit;display:inline-flex;align-items:center;gap:4px}
+.seg-toggle:hover{color:var(--verde,#0a7517);text-decoration:underline}
+.seg-toggle .seta{display:inline-block;width:12px;color:var(--texto-suave,#5f6e62);font-size:.8em}
+tr.seg-sub td{background:#f6f8f4;font-size:.82em;color:#3c4a40}
+tr.seg-sub td.nome{padding-left:28px}
+tr.seg-sub td.nome i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
 </style>
 <style id="followup-linhas-extras">
 tr.resumo td{background:#fff;font-weight:600}
@@ -970,6 +976,7 @@ function equipesVisiveis(){return equipes().filter(podeVer);}
 
 /* ============================ PAINEL ============================ */
 let painelEquipe='__geral';
+const PAINEL_ABERTOS=new Set();   /* linhas abertas por temperatura/segmento na tabela da semana */
 function renderPainel(){
   const vis=equipesVisiveis();
   const sel=document.getElementById('f-equipe');
@@ -1060,10 +1067,22 @@ function renderEquipe(eq){
   html+=`<div class="card"><h3>Por ${escapeHtml(rotuloLinhaTxt(eq).toLowerCase())} · semana <span class="h3-side">${ls.length} linhas</span></h3><div class="tablewrap"><table class="dt">${theadCampos(cols,[`<th>${escapeHtml(rotuloLinhaTxt(eq))}</th>`,...(eq.usaRegional?['<th>Reg.</th>']:[])],c=>(isNum(c)?'r ':'')+(c.auto?'auto':''))}<tbody>`;
   // por regional (R1 > R2 > outras); dentro da regional, maior valor do indicador primeiro
   const ordenar=c&&isNum(c)?ls.slice().sort((a,b)=>{const ra=rankRegional(a.regional),rb=rankRegional(b.regional); if(ra!==rb||norm(a.regional)!==norm(b.regional)) return cmpRegional(a,b); return n(totalSemana(eq,s,c,{linhaId:b.id}))-n(totalSemana(eq,s,c,{linhaId:a.id}));}):ls;
+  const temSegs=segs(eq).length>1;
   ordenar.forEach(l=>{
-    html+=`<tr><td class="nome">${escapeHtml(l.nome)}</td>${eq.usaRegional?`<td>${l.regional?`<span class="reg ${escapeHtml(l.regional)}">${escapeHtml(l.regional)}</span>`:''}</td>`:''}${cols.map(cc=>{
+    const chave=eq.id+'|'+l.id, aberto=temSegs&&PAINEL_ABERTOS.has(chave);
+    const nomeTd=temSegs?`<td class="nome"><button type="button" class="seg-toggle" data-segtoggle="${escapeHtml(chave)}" title="Ver por ${escapeHtml((eq.segmentos.length?'temperatura':'segmento'))}"><span class="seta">${aberto?'▾':'▸'}</span> ${escapeHtml(l.nome)}</button></td>`:`<td class="nome">${escapeHtml(l.nome)}</td>`;
+    html+=`<tr>${nomeTd}${eq.usaRegional?`<td>${l.regional?`<span class="reg ${escapeHtml(l.regional)}">${escapeHtml(l.regional)}</span>`:''}</td>`:''}${cols.map(cc=>{
       if(isNum(cc)) return `<td class="num">${fmt(cc,totalSemana(eq,s,cc,{linhaId:l.id}))}</td>`;
       const vs=segs(eq).map(g=>valor(s,eq,l.id,g,cc)).filter(temValor); return `<td>${escapeHtml(vs.join(', '))||'—'}</td>`;}).join('')}</tr>`;
+    /* lista suspensa: o mesmo vendedor aberto por temperatura/segmento (FRIO / MORNO / QUENTE) */
+    if(aberto){
+      const comValor=segs(eq).filter(g=>cols.some(cc=>isNum(cc)?n(totalSemana(eq,s,cc,{linhaId:l.id,seg:g})):temValor(valor(s,eq,l.id,g,cc))));
+      if(!comValor.length) html+=`<tr class="seg-sub"><td class="nome" colspan="${1+(eq.usaRegional?1:0)+cols.length}">sem lançamentos por ${eq.segmentos.length?'temperatura':'segmento'} nesta semana</td></tr>`;
+      comValor.forEach(g=>{ const i=segs(eq).indexOf(g);
+        html+=`<tr class="seg-sub"><td class="nome"><i style="background:${SEG_CORES[i%5]}"></i>${escapeHtml(g)}</td>${eq.usaRegional?'<td></td>':''}${cols.map(cc=>{
+          if(isNum(cc)) return `<td class="num">${fmt(cc,totalSemana(eq,s,cc,{linhaId:l.id,seg:g}))}</td>`;
+          const v=valor(s,eq,l.id,g,cc); return `<td>${temValor(v)?escapeHtml(String(v)):'—'}</td>`;}).join('')}</tr>`; });
+    }
   });
   html+=`<tr class="total-row"><td>TOTAL</td>${eq.usaRegional?'<td></td>':''}${cols.map(cc=>isNum(cc)?`<td class="num">${fmt(cc,totalSemana(eq,s,cc,filtro))}</td>`:'<td></td>').join('')}</tr></tbody></table></div></div>`;
   // segmentos
@@ -1077,6 +1096,7 @@ function renderEquipe(eq){
   html+=`<tr class="total-row"><td>PERÍODO</td>${nums.map(cc=>`<td class="num">${fmt(cc,totalPeriodo(eq,per,cc,filtro))}</td>`).join('')}</tr></tbody></table></div></div>`;
   const body=document.getElementById('painel-body'); body.innerHTML=html;
   ligarTips(body);
+  body.querySelectorAll('[data-segtoggle]').forEach(b=>b.onclick=()=>{ const k=b.dataset.segtoggle; if(PAINEL_ABERTOS.has(k)) PAINEL_ABERTOS.delete(k); else PAINEL_ABERTOS.add(k); renderPainel(); });
   const b=document.getElementById('btn-csv'); if(b) b.onclick=()=>exportCsv(eq,per);
 }
 function graficoSemanas(eq,c,per,filtro){
