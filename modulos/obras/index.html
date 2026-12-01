@@ -704,7 +704,7 @@ function calcularPremiacaoDados(tarefas,precosImportados){
     laborMont+=vMont;laborAux+=vAux;
   });
   /* mesma regra da Orçamentação: metros ÷ metros/hora de cada diâmetro, mínimo de 8 h */
-  const adutoraHorasEspecial=adutoraMetros>0?Math.max(8,adutoraHoras):0;
+  const adutoraHorasEspecial=adutoraMetros>0?Math.max(1,Math.ceil(adutoraHoras/8-1e-9))*8:0;   /* dias inteiros de 8 h */
   return {tmoTotal:tmoPct+adutoraHorasEspecial,laborMont,laborAux,premiacaoTotal:laborMont+laborAux};
 }
 
@@ -1855,7 +1855,7 @@ function calcularCustoOrcamento(d){
     if(t.id==='MONT-010')qtySoldaPead=qtd;
     laborMont+=vMont;laborAux+=vAux;
   });
-  const adutoraHorasEspecial=adutoraMetros>0?Math.max(8,adutoraHoras):0;   /* metros ÷ metros/hora, mínimo 8 h (regra da Orçamentação) */
+  const adutoraHorasEspecial=adutoraMetros>0?Math.max(1,Math.ceil(adutoraHoras/8-1e-9))*8:0;   /* metros ÷ metros/hora em dias inteiros de 8 h (regra da Orçamentação) */
   const tmoTotal=tmoPct+adutoraHorasEspecial;
   const encargosTime=laborMont+laborAux;
   const qtdEquipes=Math.max(1,n(E.qtdEquipes));
