@@ -599,6 +599,8 @@ function loadSheetJs(){return new Promise((res,rej)=>{if(window.XLSX){res();retu
 
 <script>
 /* ============================ HELPERS ============================ */
+/* rendimento da montagem de tubulação (metros/hora) vindo dos Parâmetros da Orçamentação; padrão 50 m/h */
+function _rendTub(P,id){const v=id==='MONT-002'?(P||{}).rendDN350:id==='MONT-003'?(P||{}).rendDN450:id==='MONT-004'?(P||{}).rendDN600:0;return n(v)>0?n(v):50;}
 function n(v){const x=Number(v);return isFinite(x)?x:0;}
 function brl(v){return (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
 function int(v){return (v||0).toLocaleString('pt-BR');}
@@ -677,6 +679,7 @@ function calcularPremiacaoDados(tarefas,precosImportados){
   const pctAuxiliar=n(precosImportados.pctAuxiliar);
   const maquinaPead=!!precosImportados.maquinaPead;
   let tmoPct=0,laborMont=0,laborAux=0,adutoraMetros=0;
+  let adutoraHoras=0;
   tarefasTmo.forEach(t=>{
     const qtd=n(tarefas[t.id]);
     if(!qtd)return;
@@ -686,8 +689,8 @@ function calcularPremiacaoDados(tarefas,precosImportados){
       if(t.id==='MONT-002')vu=n(precosImportados.tubDN350);
       else if(t.id==='MONT-003')vu=n(precosImportados.tubDN450);
       else if(t.id==='MONT-004')vu=n(precosImportados.tubDN600);
-      horasTotal=t.horas*qtd;vMont=qtd*vu;vAux=qtd*vu;
-      adutoraMetros+=qtd;
+      horasTotal=qtd/_rendTub(precosImportados,t.id);vMont=qtd*vu;vAux=qtd*vu;
+      adutoraMetros+=qtd;adutoraHoras+=horasTotal;
     }else if(t.id===SOLDA_PEAD_ID){
       horasTotal=t.horas*qtd;
       if(maquinaPead){vMont=horasTotal*horaEncargo*(pctMontador/100);vAux=horasTotal*horaEncargo*(pctAuxiliar/100);tmoPct+=horasTotal;}
@@ -700,9 +703,8 @@ function calcularPremiacaoDados(tarefas,precosImportados){
     }
     laborMont+=vMont;laborAux+=vAux;
   });
-  let adutoraHorasEspecial=0;
-  if(adutoraMetros>0&&adutoraMetros<499)adutoraHorasEspecial=8;
-  else if(adutoraMetros>=499)adutoraHorasEspecial=(adutoraMetros/500)*10;
+  /* mesma regra da Orçamentação: metros ÷ metros/hora de cada diâmetro, mínimo de 8 h */
+  const adutoraHorasEspecial=adutoraMetros>0?Math.max(8,adutoraHoras):0;
   return {tmoTotal:tmoPct+adutoraHorasEspecial,laborMont,laborAux,premiacaoTotal:laborMont+laborAux};
 }
 
@@ -1835,13 +1837,13 @@ function calcularCustoOrcamento(d){
   const ceilDiv=(a,b)=>b<=0?0:Math.ceil(a/b);
   const P=Object.assign({},DEFAULT_PRECOS_ORC,d.precos||{});
   const S=d.servicos||{},E=d.equipe||{},tasks=d.tasks||{},info=d.info||{};
-  let tmoPct=0,laborMont=0,laborAux=0,adutoraMetros=0,qtySoldaPead=0;
+  let tmoPct=0,laborMont=0,laborAux=0,adutoraMetros=0,qtySoldaPead=0,adutoraHoras=0;
   TASKS_ORC.forEach(t=>{
     const qtd=n(tasks[t.id]);let vMont,vAux;
     if(t.tipo==='fix'){
       let vu=0;
       if(t.id==='MONT-002')vu=n(P.tubDN350);else if(t.id==='MONT-003')vu=n(P.tubDN450);else if(t.id==='MONT-004')vu=n(P.tubDN600);
-      vMont=qtd*vu;vAux=qtd*vu;adutoraMetros+=qtd;
+      vMont=qtd*vu;vAux=qtd*vu;adutoraMetros+=qtd;if(qtd)adutoraHoras+=qtd/_rendTub(P,t.id);
     }else if(t.id==='MONT-010'){
       const horasTotal=t.horas*qtd;
       if(S.maquinaPead){vMont=t.horas*qtd*n(P.horaEncargo)*(n(P.pctMontador)/100);vAux=t.horas*qtd*n(P.horaEncargo)*(n(P.pctAuxiliar)/100);tmoPct+=horasTotal;}
@@ -1853,8 +1855,7 @@ function calcularCustoOrcamento(d){
     if(t.id==='MONT-010')qtySoldaPead=qtd;
     laborMont+=vMont;laborAux+=vAux;
   });
-  let adutoraHorasEspecial=0;
-  if(adutoraMetros>0&&adutoraMetros<499)adutoraHorasEspecial=8;else if(adutoraMetros>=499)adutoraHorasEspecial=(adutoraMetros/500)*10;
+  const adutoraHorasEspecial=adutoraMetros>0?Math.max(8,adutoraHoras):0;   /* metros ÷ metros/hora, mínimo 8 h (regra da Orçamentação) */
   const tmoTotal=tmoPct+adutoraHorasEspecial;
   const encargosTime=laborMont+laborAux;
   const qtdEquipes=Math.max(1,n(E.qtdEquipes));
@@ -2551,6 +2552,7 @@ function mapearOrcamentoParaObra(registro){
     tubDN350:n(precosEf.tubDN350),
     tubDN450:n(precosEf.tubDN450),
     tubDN600:n(precosEf.tubDN600),
+    rendDN350:n(precosEf.rendDN350),rendDN450:n(precosEf.rendDN450),rendDN600:n(precosEf.rendDN600),
     maquinaPead:!!servicos.maquinaPead,
   };
   let prazoDias=equipe.prazoManual!=null&&equipe.prazoManual!==''?n(equipe.prazoManual):null;

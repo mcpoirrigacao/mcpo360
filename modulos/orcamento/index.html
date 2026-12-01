@@ -683,6 +683,16 @@ function loadMsal(){
     </div>
 
     <div class="card">
+      <h3>Rendimento — Tubulação (metros/hora)</h3>
+      <div class="grid" style="max-width:560px;">
+        <div class="field"><label>DN 0–350mm (MONT-002)</label><input type="number" id="p-renddn350" step="0.1" min="1"></div>
+        <div class="field"><label>DN 355–450mm (MONT-003)</label><input type="number" id="p-renddn450" step="0.1" min="1"></div>
+        <div class="field"><label>DN 450–600mm (MONT-004)</label><input type="number" id="p-renddn600" step="0.1" min="1"></div>
+      </div>
+      <div class="note" style="margin-top:8px;">Horas da adutora = metros ÷ metros/hora de cada diâmetro (mínimo de 8 h quando houver adutora). Essas horas entram no prazo; o pagamento da equipe continua pela comissão por metro acima.</div>
+    </div>
+
+    <div class="card">
       <h3>Composição de Equipe</h3>
       <div class="grid" style="max-width:560px;">
         <div class="field">
@@ -850,7 +860,7 @@ function defaultState(){
     info:{empresa:'MAQCAMPO IRRIGAÇÃO', cliente:'', obra:'', endereco:'', vendedor:'', responsavel:'', hectares:'', numPivos:0},
     equipe:{qtdEquipes:1, auxAdicionais:0, qtdMunck:1, kmDiario:0, kmOrigem:0, kmLoja:0, adcHr:0, diasTrator:0, diasCaminhao:0, diasMunck:0, casaM2:0, prazoManual:null},
     servicos:{trator:false, caminhao:false, freteMcpo:false, munck:false, escavadeira:false, basePivo:false, casaPadrao:false, maquinaPead:false, alimAlmoco:false, alimJantar:false, hospedagem:false, auxiliares:false},
-    precos:{hospedagem:80, km:3.9, refeicao:80, trator:325, horaTecnica:260, horaAuxiliar:0, caminhao:300, freteKm:8.5, maquinaPead:2500, soldaPead:260, munck:2500, munckMes:40000, freteEscavadeiraKm:13, metroEscavadeira:15, basePivo:18000, casaM2:2500, pctMontador:12, pctAuxiliar:3, tubDN350:1.45, tubDN450:1.70, tubDN600:1.80, horaEncargo:260, fatorComAux:5, fatorSemAux:2},
+    precos:{hospedagem:80, km:3.9, refeicao:80, trator:325, horaTecnica:260, horaAuxiliar:0, caminhao:300, freteKm:8.5, maquinaPead:2500, soldaPead:260, munck:2500, munckMes:40000, freteEscavadeiraKm:13, metroEscavadeira:15, basePivo:18000, casaM2:2500, pctMontador:12, pctAuxiliar:3, tubDN350:1.45, tubDN450:1.70, tubDN600:1.80, rendDN350:50, rendDN450:50, rendDN600:50, horaEncargo:260, fatorComAux:5, fatorSemAux:2},
     tasks:{},
     extras:[
       {desc:'Geomembrana', unidade:'m²', qtd:0, valorTotal:0},
@@ -922,15 +932,15 @@ function renderTasks(){
     const tw=document.createElement('div'); tw.className='tablewrap';
     const table=document.createElement('table'); table.className='tasktable';
     table.innerHTML=`<thead><tr>
-      <th>Serviço</th><th>Tipo</th><th>${groups[g][0].tipo==='fix'?'Comissão R$/metro':'Horas/un.'}</th><th>${groups[g][0].tipo==='fix'?'Metros':'Qtd.'}</th><th>${groups[g][0].tipo==='fix'?'Horas':'Horas Total'}</th><th class="somente-admin">Valor Mont.</th><th class="somente-admin">Valor Aux.</th>
+      <th>Serviço</th><th>Tipo</th><th>${groups[g][0].tipo==='fix'?'Metros/hora':'Horas/un.'}</th><th>${groups[g][0].tipo==='fix'?'Metros':'Qtd.'}</th><th>Horas Total</th><th class="somente-admin">Valor Mont.</th><th class="somente-admin">Valor Aux.</th>
     </tr></thead><tbody></tbody>`;
     const tbody=table.querySelector('tbody');
     groups[g].forEach(t=>{
       const tr=document.createElement('tr');
       tr.innerHTML=`
         <td>${t.desc}<div style="font-size:.65rem;color:var(--texto-suave);">${t.id}</div></td>
-        <td>${t.tipo==='fix' ? '<span class="tag fix">R$/metro</span>' : '<span class="tag pct">hora técnica</span>'}</td>
-        <td${t.tipo==='fix'?` class="out" id="tv-${t.id}" title="Valor por metro pago a cada montador e a cada auxiliar — definido em Parâmetros"`:''}>${t.tipo==='fix'?brl(valorMetroTub(t.id)):t.horas}</td>
+        <td><span class="tag pct">hora técnica</span></td>
+        <td${t.tipo==='fix'?` class="out" id="tv-${t.id}" title="Rendimento da montagem (metros por hora) — definido em Parâmetros; o pagamento é pela comissão por metro"`:''}>${t.tipo==='fix'?num2(rendMetroTub(t.id)):t.horas}</td>
         <td><input type="number" min="0" step="0.01" data-task="${t.id}" value="${state.tasks[t.id]||0}"></td>
         <td class="out" id="th-${t.id}">0</td>
         <td class="out somente-admin" id="tm-${t.id}">R$ 0</td>
@@ -1298,6 +1308,12 @@ function fillSimpleInputsFromState(){
    CÁLCULO PRINCIPAL — replica a lógica da planilha original
    ============================================================ */
 /* comissão por metro de tubulação (Parâmetros): paga a cada montador e a cada auxiliar */
+/* rendimento da montagem de tubulação (metros por hora, Parâmetros) — define as horas e o prazo */
+function rendMetroTub(id){
+  const P=state.precos||{};
+  const v = id==='MONT-002' ? P.rendDN350 : id==='MONT-003' ? P.rendDN450 : id==='MONT-004' ? P.rendDN600 : 0;
+  return n(v)>0 ? n(v) : 50;
+}
 function valorMetroTub(id){
   if(id==='MONT-002') return n(state.precos.tubDN350);
   if(id==='MONT-003') return n(state.precos.tubDN450);
@@ -1309,7 +1325,7 @@ function compute(){
 
   // --- Tarefas ---
   let tmoPct = 0, laborMont = 0, laborAux = 0;
-  let adutoraMetros = 0, qtySoldaPead = 0;
+  let adutoraMetros = 0, qtySoldaPead = 0, adutoraHorasCalc = 0;
   const perTask = {};
   TASKS.forEach(t=>{
     const qtd = n(state.tasks[t.id]);
@@ -1317,7 +1333,8 @@ function compute(){
     if(t.tipo==='fix'){
       // valorUnit vem do state para tubulações, fallback para t.valorUnit se houver
       const vu = valorMetroTub(t.id);
-      horasTotal = 0;   /* tubulação não usa horas por metro: o prazo segue a regra de 500 m a cada 10 h (abaixo) */
+      horasTotal = qtd>0 ? qtd/rendMetroTub(t.id) : 0;   /* metros ÷ metros/hora do diâmetro */
+      adutoraHorasCalc += horasTotal;
       vMont = qtd * vu;
       vAux  = qtd * vu;
       adutoraMetros += qtd;
@@ -1344,11 +1361,10 @@ function compute(){
     laborMont += vMont;
     laborAux  += vAux;
   });
-  // regra especial de tubulação (equivalente à fórmula AA29 da planilha):
-  // produção de referência: 500m a cada 10h; mínimo de 8h se houver qualquer metragem abaixo de 499m
+  // tubulação: horas = metros ÷ rendimento (metros/hora) de cada diâmetro, mínimo de 8 h quando houver adutora
+  // (antes: regra única de 500 m a cada 10 h = 50 m/h, que continua sendo o padrão dos Parâmetros)
   let adutoraHorasEspecial = 0;
-  if(adutoraMetros>0 && adutoraMetros<499) adutoraHorasEspecial = 8;
-  else if(adutoraMetros>=499) adutoraHorasEspecial = (adutoraMetros/500)*10;
+  if(adutoraMetros>0) adutoraHorasEspecial = Math.max(8, adutoraHorasCalc);
   const tmoTotal = tmoPct + adutoraHorasEspecial;
   const encargosTime = laborMont + laborAux;
 
@@ -1498,8 +1514,8 @@ function recalc(){
   TASKS.forEach(t=>{
     const el1=document.getElementById('th-'+t.id), el2=document.getElementById('tm-'+t.id), el3=document.getElementById('ta-'+t.id);
     if(!el1) return;
-    el1.textContent = t.tipo==='fix' ? 'pelo rendimento' : num2(r.perTask[t.id].horasTotal);
-    if(t.tipo==='fix'){ const ev=document.getElementById('tv-'+t.id); if(ev) ev.textContent=brl(valorMetroTub(t.id)); }
+    el1.textContent = num2(r.perTask[t.id].horasTotal);
+    if(t.tipo==='fix'){ const ev=document.getElementById('tv-'+t.id); if(ev) ev.textContent=num2(rendMetroTub(t.id)); }
     el2.textContent = brl(r.perTask[t.id].vMont);
     el3.textContent = brl(r.perTask[t.id].vAux);
   });
@@ -3115,8 +3131,8 @@ async function exportarExcel(st, r){
     const pt = r.perTask[t.id];
     const linha = [
       t.id, t.grupo, t.desc,
-      t.tipo==='fix' ? 'R$/metro' : 'Hora Técnica',
-      t.tipo==='fix' ? valorMetroTub(t.id) : t.horas, qtd, pt.horasTotal
+      'Hora Técnica',
+      t.tipo==='fix' ? rendMetroTub(t.id) : t.horas, qtd, pt.horasTotal
     ];
     if(verFinanceiro) linha.push(pt.vMont, pt.vAux);
     tarefasRows.push(linha);
@@ -3844,6 +3860,7 @@ function renderAbaParametros(){ mcpoBotaoPasta();
   const map = {
     'p-vhora-encargo': P.horaEncargo, 'p-pctmontador': P.pctMontador, 'p-pctauxiliar': P.pctAuxiliar,
     'p-tubdn350': P.tubDN350, 'p-tubdn450': P.tubDN450, 'p-tubdn600': P.tubDN600,
+    'p-renddn350': P.rendDN350||50, 'p-renddn450': P.rendDN450||50, 'p-renddn600': P.rendDN600||50,
     'p-fatorcomaux': P.fatorComAux, 'p-fatorsemaux': P.fatorSemAux,
     'p-vhosp': P.hospedagem, 'p-vkm': P.km, 'p-valim': P.refeicao,
     'p-vtrator': P.trator, 'p-vhora': P.horaTecnica, 'p-vhoraaux': P.horaAuxiliar, 'p-vcaminhao': P.caminhao,
@@ -3955,6 +3972,9 @@ document.getElementById('btn-salvar-params').addEventListener('click', async ()=
     tubDN350:      lv('p-tubdn350', PA.tubDN350),
     tubDN450:      lv('p-tubdn450', PA.tubDN450),
     tubDN600:      lv('p-tubdn600', PA.tubDN600),
+    rendDN350:     lv('p-renddn350', PA.rendDN350||50),
+    rendDN450:     lv('p-renddn450', PA.rendDN450||50),
+    rendDN600:     lv('p-renddn600', PA.rendDN600||50),
     hospedagem:    lv('p-vhosp', PA.hospedagem),
     km:            lv('p-vkm', PA.km),
     refeicao:      lv('p-valim', PA.refeicao),

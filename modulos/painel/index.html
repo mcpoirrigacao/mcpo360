@@ -1905,6 +1905,7 @@ const ORC_CALC=(function(){
   // --- Tarefas ---
   let tmoPct = 0, laborMont = 0, laborAux = 0;
   let adutoraMetros = 0, qtySoldaPead = 0;
+  let adutoraHorasCalc = 0;
   const perTask = {};
   TASKS.forEach(t=>{
     const qtd = n(state.tasks[t.id]);
@@ -1915,10 +1916,10 @@ const ORC_CALC=(function(){
       if(t.id==='MONT-002') vu = n(state.precos.tubDN350);
       else if(t.id==='MONT-003') vu = n(state.precos.tubDN450);
       else if(t.id==='MONT-004') vu = n(state.precos.tubDN600);
-      horasTotal = t.horas*qtd;
+      { const P_=state.precos||{}, rv=t.id==='MONT-002'?P_.rendDN350:t.id==='MONT-003'?P_.rendDN450:t.id==='MONT-004'?P_.rendDN600:0; horasTotal = qtd>0 ? qtd/(n(rv)>0?n(rv):50) : 0; }
       vMont = qtd * vu;
       vAux  = qtd * vu;
-      adutoraMetros += qtd;
+      adutoraMetros += qtd; adutoraHorasCalc += horasTotal;
     } else if(t.id === SOLDA_PEAD_ID){
       // Solda PEAD: só existe quando a MCPO executa o serviço (caixa marcada).
       // Desmarcada, não há pagamento à equipe nem horas no prazo.
@@ -1944,9 +1945,7 @@ const ORC_CALC=(function(){
   });
   // regra especial de tubulação (equivalente à fórmula AA29 da planilha):
   // produção de referência: 500m a cada 10h; mínimo de 8h se houver qualquer metragem abaixo de 499m
-  let adutoraHorasEspecial = 0;
-  if(adutoraMetros>0 && adutoraMetros<499) adutoraHorasEspecial = 8;
-  else if(adutoraMetros>=499) adutoraHorasEspecial = (adutoraMetros/500)*10;
+  const adutoraHorasEspecial = adutoraMetros>0 ? Math.max(8, adutoraHorasCalc) : 0;   /* metros ÷ metros/hora (regra da Orçamentação) */
   const tmoTotal = tmoPct + adutoraHorasEspecial;
   const encargosTime = laborMont + laborAux;
 
