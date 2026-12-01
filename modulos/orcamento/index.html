@@ -922,7 +922,7 @@ function renderTasks(){
     const tw=document.createElement('div'); tw.className='tablewrap';
     const table=document.createElement('table'); table.className='tasktable';
     table.innerHTML=`<thead><tr>
-      <th>Serviço</th><th>Tipo</th><th>Horas/un.</th><th>${groups[g][0].tipo==='fix'?'Metros':'Qtd.'}</th><th>Horas Total</th><th class="somente-admin">Valor Mont.</th><th class="somente-admin">Valor Aux.</th>
+      <th>Serviço</th><th>Tipo</th><th>${groups[g][0].tipo==='fix'?'Comissão R$/metro':'Horas/un.'}</th><th>${groups[g][0].tipo==='fix'?'Metros':'Qtd.'}</th><th>${groups[g][0].tipo==='fix'?'Horas':'Horas Total'}</th><th class="somente-admin">Valor Mont.</th><th class="somente-admin">Valor Aux.</th>
     </tr></thead><tbody></tbody>`;
     const tbody=table.querySelector('tbody');
     groups[g].forEach(t=>{
@@ -930,7 +930,7 @@ function renderTasks(){
       tr.innerHTML=`
         <td>${t.desc}<div style="font-size:.65rem;color:var(--texto-suave);">${t.id}</div></td>
         <td>${t.tipo==='fix' ? '<span class="tag fix">R$/metro</span>' : '<span class="tag pct">hora técnica</span>'}</td>
-        <td>${t.horas}</td>
+        <td${t.tipo==='fix'?` class="out" id="tv-${t.id}" title="Valor por metro pago a cada montador e a cada auxiliar — definido em Parâmetros"`:''}>${t.tipo==='fix'?brl(valorMetroTub(t.id)):t.horas}</td>
         <td><input type="number" min="0" step="0.01" data-task="${t.id}" value="${state.tasks[t.id]||0}"></td>
         <td class="out" id="th-${t.id}">0</td>
         <td class="out somente-admin" id="tm-${t.id}">R$ 0</td>
@@ -1297,6 +1297,13 @@ function fillSimpleInputsFromState(){
 /* ============================================================
    CÁLCULO PRINCIPAL — replica a lógica da planilha original
    ============================================================ */
+/* comissão por metro de tubulação (Parâmetros): paga a cada montador e a cada auxiliar */
+function valorMetroTub(id){
+  if(id==='MONT-002') return n(state.precos.tubDN350);
+  if(id==='MONT-003') return n(state.precos.tubDN450);
+  if(id==='MONT-004') return n(state.precos.tubDN600);
+  const t=TASKS.find(x=>x.id===id); return n(t&&t.valorUnit);
+}
 function compute(){
   const out = {};
 
@@ -1309,11 +1316,8 @@ function compute(){
     let horasTotal, vMont, vAux;
     if(t.tipo==='fix'){
       // valorUnit vem do state para tubulações, fallback para t.valorUnit se houver
-      let vu = t.valorUnit;
-      if(t.id==='MONT-002') vu = n(state.precos.tubDN350);
-      else if(t.id==='MONT-003') vu = n(state.precos.tubDN450);
-      else if(t.id==='MONT-004') vu = n(state.precos.tubDN600);
-      horasTotal = t.horas*qtd;
+      const vu = valorMetroTub(t.id);
+      horasTotal = 0;   /* tubulação não usa horas por metro: o prazo segue a regra de 500 m a cada 10 h (abaixo) */
       vMont = qtd * vu;
       vAux  = qtd * vu;
       adutoraMetros += qtd;
@@ -1494,7 +1498,8 @@ function recalc(){
   TASKS.forEach(t=>{
     const el1=document.getElementById('th-'+t.id), el2=document.getElementById('tm-'+t.id), el3=document.getElementById('ta-'+t.id);
     if(!el1) return;
-    el1.textContent = num2(r.perTask[t.id].horasTotal);
+    el1.textContent = t.tipo==='fix' ? 'pelo rendimento' : num2(r.perTask[t.id].horasTotal);
+    if(t.tipo==='fix'){ const ev=document.getElementById('tv-'+t.id); if(ev) ev.textContent=brl(valorMetroTub(t.id)); }
     el2.textContent = brl(r.perTask[t.id].vMont);
     el3.textContent = brl(r.perTask[t.id].vAux);
   });
@@ -3111,7 +3116,7 @@ async function exportarExcel(st, r){
     const linha = [
       t.id, t.grupo, t.desc,
       t.tipo==='fix' ? 'R$/metro' : 'Hora Técnica',
-      t.horas, qtd, pt.horasTotal
+      t.tipo==='fix' ? valorMetroTub(t.id) : t.horas, qtd, pt.horasTotal
     ];
     if(verFinanceiro) linha.push(pt.vMont, pt.vAux);
     tarefasRows.push(linha);
