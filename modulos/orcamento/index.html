@@ -1365,7 +1365,7 @@ function compute(){
   // (antes: regra única de 500 m a cada 10 h = 50 m/h, que continua sendo o padrão dos Parâmetros)
   let adutoraHorasEspecial = 0;
   /* dia quebrado arredonda para cima: horas da adutora viram dias inteiros de 8 h (ex.: 11,4 h → 16 h = 2 dias) */
-  if(adutoraMetros>0) adutoraHorasEspecial = Math.max(1, Math.ceil(adutoraHorasCalc/8 - 1e-9)) * 8;
+  if(adutoraMetros>0) adutoraHorasEspecial = Math.max(1, Math.ceil(Math.round(adutoraHorasCalc*100)/800)) * 8;
   const tmoTotal = tmoPct + adutoraHorasEspecial;
   const encargosTime = laborMont + laborAux;
 
