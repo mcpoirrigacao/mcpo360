@@ -1480,11 +1480,11 @@ function abrirDiaAgenda(dia){
     }).join('');
     if(admin){
       cont.querySelectorAll('[data-editar-obra-dia]').forEach(b=>b.addEventListener('click',()=>{
-        fecharDiaAgenda();
+        fecharDiaAgenda(); diaAgendaVoltar=dia;
         abrirModal('obra',b.dataset.editarObraDia);
       }));
       cont.querySelectorAll('[data-equipe-obra-dia]').forEach(b=>b.addEventListener('click',()=>{
-        fecharDiaAgenda();
+        fecharDiaAgenda(); diaAgendaVoltar=dia;
         abrirEquipeObra(b.dataset.equipeObraDia);
       }));
     }
@@ -1492,6 +1492,16 @@ function abrirDiaAgenda(dia){
   document.getElementById('overlay-dia-agenda').style.display='flex';
 }
 function fecharDiaAgenda(){document.getElementById('overlay-dia-agenda').style.display='none';}
+/* veio da janela do dia (editar/equipe): ao fechar, volta para o mesmo dia em vez do mês */
+let diaAgendaVoltar=null;
+function voltarParaDiaAgenda(){
+  if(diaAgendaVoltar==null) return;
+  setTimeout(()=>{
+    const aberto=id=>{const el=document.getElementById(id);return el&&el.style.display&&el.style.display!=='none';};
+    if(aberto('overlay-registro')||aberto('overlay-equipe-obra')) return;   /* foi de uma janela para outra (ex.: editar → equipe) */
+    const d=diaAgendaVoltar; diaAgendaVoltar=null; abrirDiaAgenda(d);
+  },0);
+}
 document.getElementById('btn-fechar-dia-agenda').addEventListener('click',fecharDiaAgenda);
 document.getElementById('btn-agenda-ant').addEventListener('click',()=>{agendaMes--;if(agendaMes<0){agendaMes=11;agendaAno--;}renderAgenda();});
 document.getElementById('btn-agenda-prox').addEventListener('click',()=>{agendaMes++;if(agendaMes>11){agendaMes=0;agendaAno++;}renderAgenda();});
@@ -2281,7 +2291,7 @@ function abrirModal(entidade,id,seed){
   }
   document.getElementById('overlay-registro').style.display='flex';
 }
-function fecharModalRegistro(){document.getElementById('overlay-registro').style.display='none';modalEntidade=null;modalEditandoId=null;seedAtualObra=null;}
+function fecharModalRegistro(){document.getElementById('overlay-registro').style.display='none';modalEntidade=null;modalEditandoId=null;seedAtualObra=null;voltarParaDiaAgenda();}
 document.getElementById('btn-fechar-modal-registro').addEventListener('click',fecharModalRegistro);
 function coletarCampos(entidade){
   const esquema=ESQUEMAS[entidade];
@@ -2669,7 +2679,7 @@ function abrirEquipeObra(obraId){
   renderEquipeObra();
   document.getElementById('overlay-equipe-obra').style.display='flex';
 }
-function fecharEquipeObra(){document.getElementById('overlay-equipe-obra').style.display='none';obraEquipeAtual=null;}
+function fecharEquipeObra(){document.getElementById('overlay-equipe-obra').style.display='none';obraEquipeAtual=null;voltarParaDiaAgenda();}
 document.getElementById('btn-fechar-equipe-obra').addEventListener('click',fecharEquipeObra);
 function nomeTecnico(id){const t=tecnicos.find(x=>x.id===id);return t?t.nome:'(técnico removido)';}
 function funcaoTecnico(id){const t=tecnicos.find(x=>x.id===id);return t?(t.funcao||'—'):'—';}
