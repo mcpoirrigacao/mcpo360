@@ -69,6 +69,10 @@ input[type=email],input[type=text],input[type=search],select{font:inherit;font-s
 .mod-op.on{border-color:var(--verde-claro);background:#f2f8f1}
 .mod-op label{display:flex;align-items:center;gap:8px;font-weight:600;flex:1 1 auto;min-width:0}
 .mod-op input[type=checkbox]{width:18px;height:18px;accent-color:var(--verde)}
+.mod-op.bloq{opacity:.55;background:#f6f4ef}
+.mod-op.bloq label{cursor:not-allowed}
+.mod-op .nm{display:flex;flex-direction:column;min-width:0}
+.mod-op .req{font-size:11px;font-weight:500;color:var(--texto-suave,#5f6e62)}
 .mod-op select{padding:4px 6px;font-size:13px;flex:0 1 auto;max-width:55%;min-width:0}
 .tabela-box{overflow-x:auto}
 table.t{width:100%;border-collapse:collapse;font-size:14px}

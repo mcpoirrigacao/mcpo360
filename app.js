@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612021700';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612021710';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -40,7 +40,7 @@ const MODULOS = [
   /* DRE: aparece dentro do Painel 360 (aba DRE), sem item próprio no menu. Admin = envia os arquivos mensais na pasta DRE. */
   { id: 'dre', dir: 'painel', sigla: 'DR', curto: 'DRE', nome: 'DRE (no Painel 360)', grupo: 'Visão', desc: 'DRE, balanço e fluxo de caixa — aba DRE do Painel 360',
     niveis: ['admin', 'comum'], rotulos: { admin: 'Admin (envia arquivos)', comum: 'Visualiza' }, pasta: { caminhos: ['DRE'], criar: true },
-    papel: n => n === 'admin' ? 'write' : 'read', semMenu: true },
+    papel: n => n === 'admin' ? 'write' : 'read', semMenu: true, requer: 'painel' },
   { id: 'assistencia', dir: 'assistencia', sigla: 'AT', curto: 'Assist.', nome: 'Assistência Técnica', grupo: 'Operação', desc: 'OS, faturamento e comissão dos técnicos',
     niveis: ['admin', 'comum'], pasta: { caminhos: ['assistencia'] }, papel: () => 'write',
     acesso: [['assistencia', 'assistencia_acesso.json']] },
@@ -485,7 +485,7 @@ function renderCentral() {
       <label class="campo">Aplicar perfil<select id="f-perfil"><option value="">—</option>${perfis.map((p, i) => `<option value="${i}">${esc(p.nome)}</option>`).join('')}</select></label>
       <label class="campo">Copiar acessos de<select id="f-copiar"><option value="">—</option>${us.map(([e]) => `<option value="${esc(e)}">${esc(e)}</option>`).join('')}</select></label>
     </div>
-    <div class="mods">${todos.map(m => { const v = FORM.mods[m.id] || ''; return `<div class="mod-op ${v ? 'on' : ''}"><label><input type="checkbox" data-mod="${m.id}" ${v ? 'checked' : ''}>${esc(m.nome)}</label><select data-niv="${m.id}" aria-label="Nível em ${esc(m.nome)}" ${v ? '' : 'disabled'}>${m.niveis.map(n => `<option value="${n}" ${v === n ? 'selected' : ''}>${esc(rotulo(m, n))}</option>`).join('')}</select></div>`; }).join('')}</div>
+    <div class="mods">${todos.map(m => { const v = FORM.mods[m.id] || ''; const bloq = m.requer && !FORM.mods[m.requer]; return `<div class="mod-op ${v ? 'on' : ''}${bloq ? ' bloq' : ''}" ${bloq ? `title="Libere primeiro o ${esc(MOD[m.requer].nome)}"` : ''}><label><input type="checkbox" data-mod="${m.id}" ${v ? 'checked' : ''} ${bloq ? 'disabled' : ''}><span class="nm">${esc(m.nome)}${bloq ? `<span class="req">precisa do ${esc(MOD[m.requer].nome)}</span>` : ''}</span></label><select data-niv="${m.id}" aria-label="Nível em ${esc(m.nome)}" ${v ? '' : 'disabled'}>${m.niveis.map(n => `<option value="${n}" ${v === n ? 'selected' : ''}>${esc(rotulo(m, n))}</option>`).join('')}</select></div>`; }).join('')}</div>
     <div class="form-linha" style="margin-top:14px;justify-content:space-between"><span class="nota">FollowUP “Equipe”: o que a pessoa preenche ou vê continua definido nas equipes dentro do FollowUP.</span>
       <div class="acoes"><button class="btn" id="f-perfil-salvar" type="button">Salvar marcações como perfil</button>${FORM.editando ? '<button class="btn" id="f-cancelar" type="button">Cancelar</button>' : ''}<button class="btn primario" id="f-salvar" type="button">Salvar acesso</button></div></div></div>`;
   h += `<div class="secao"><h2>CRM Comercial · senha da planilha</h2><div class="cartao"><p class="nota" style="margin:0 0 10px">Fica guardada no SharePoint (pasta “${esc(CFG.pastaCrm)}”), com leitura só para quem tem o CRM Comercial liberado. O módulo usa essa senha para carregar a planilha sozinho.</p>
@@ -499,10 +499,10 @@ function renderCentral() {
   h += `<div class="secao"><h2>Histórico</h2><div class="cartao">${hist.length ? hist.slice(0, 40).map(x => `<div class="hist">${esc(new Date(x.em).toLocaleString('pt-BR'))} · <b>${esc(x.por)}</b> ${esc(x.txt)}</div>`).join('') : '<span class="nota">Sem alterações ainda.</span>'}</div></div>`;
   el.innerHTML = h;
 
-  el.querySelectorAll('[data-mod]').forEach(cb => cb.onchange = () => { const id = cb.dataset.mod; const sel = el.querySelector(`[data-niv="${id}"]`); const m = id === 'central' ? CENTRAL : MOD[id]; if (cb.checked) FORM.mods[id] = m.niveis[m.niveis.length - 1]; else delete FORM.mods[id]; FORM.email = $('f-email').value; renderCentral(); });
+  el.querySelectorAll('[data-mod]').forEach(cb => cb.onchange = () => { const id = cb.dataset.mod; const sel = el.querySelector(`[data-niv="${id}"]`); const m = id === 'central' ? CENTRAL : MOD[id]; if (cb.checked) FORM.mods[id] = m.niveis[m.niveis.length - 1]; else delete FORM.mods[id]; ajustarDependencias(FORM.mods); FORM.email = $('f-email').value; renderCentral(); });
   el.querySelectorAll('[data-niv]').forEach(s => s.onchange = () => { FORM.mods[s.dataset.niv] = s.value; });
-  $('f-perfil').onchange = e => { const p = perfis[+e.target.value]; if (p) { FORM.email = $('f-email').value; FORM.mods = Object.assign({}, p.modulos); renderCentral(); } };
-  $('f-copiar').onchange = e => { const u = ACESSOS && ACESSOS.usuarios[e.target.value]; if (u) { FORM.email = $('f-email').value; FORM.mods = Object.assign({}, u.modulos); renderCentral(); } };
+  $('f-perfil').onchange = e => { const p = perfis[+e.target.value]; if (p) { FORM.email = $('f-email').value; FORM.mods = Object.assign({}, p.modulos); ajustarDependencias(FORM.mods); renderCentral(); } };
+  $('f-copiar').onchange = e => { const u = ACESSOS && ACESSOS.usuarios[e.target.value]; if (u) { FORM.email = $('f-email').value; FORM.mods = Object.assign({}, u.modulos); ajustarDependencias(FORM.mods); renderCentral(); } };
   $('f-salvar').onclick = salvarForm;
   if ($('f-cancelar')) $('f-cancelar').onclick = () => { FORM = { email: '', mods: {}, editando: false }; renderCentral(); };
   $('f-perfil-salvar').onclick = salvarPerfil;
@@ -530,11 +530,14 @@ async function salvarSenhaCrm() {
     CRM_SENHA_OK = true; toast('Senha salva. Atualizando quem pode ler…'); renderCentral(); sincronizar({});
   } catch (e) { toast('Erro: ' + e.message); }
 }
+/* módulos que dependem de outro (o DRE fica dentro do Painel 360): sem o módulo-base, a marcação sai */
+function ajustarDependencias(mods) { const tirados = []; for (const m of MODULOS) if (m.requer && mods[m.id] && !mods[m.requer]) { delete mods[m.id]; tirados.push(m.nome); } return tirados; }
 const resumo = mods => Object.entries(mods).map(([id, n]) => ((MOD[id] || CENTRAL).nome) + ': ' + rotulo(MOD[id] || CENTRAL, n)).join(', ') || 'nenhum módulo';
 async function salvarForm() {
   const email = $('f-email').value.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Informe um e-mail válido.'); return; }
   const mods = Object.assign({}, FORM.mods);
+  const tirados = ajustarDependencias(mods); if (tirados.length) toast(tirados.join(', ') + ' só pode ser liberado junto com o Painel 360 — marcação retirada.');
   if (email === emailAtual() && !mods.central && !funcoes().includes('MCPO.Admin') && !confirm('Você vai tirar o seu próprio acesso à Central. Continuar?')) return;
   const ok = await salvarAcessos(a => {
     const antes = a.usuarios[email] ? resumo(a.usuarios[email].modulos) : null;
