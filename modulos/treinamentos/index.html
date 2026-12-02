@@ -2675,7 +2675,7 @@ async function _avaSyncPasta({forcar}){
     const h={'Content-Type':'application/json'};if(etag)h['If-Match']=etag;try{await avaG(base+':/'+AVA_REG+':/content',{method:'PUT',headers:h,body:JSON.stringify(reg,null,2)});}catch(e){}}
   const perms=await avaPerms(base);
   AVA_PASTA={estado:falhas.length?'erro':'ok',herdada:perms.some(p=>p.inheritedFrom),falhas,quando:new Date(),msg:'',webUrl:it.webUrl,base,
-    outros:perms.filter(p=>p.inheritedFrom).map(p=>{const g=p.grantedToV2||{};return (g.siteGroup||g.group||g.user||g.siteUser||{}).displayName||'';}).filter(Boolean)};
+    outros:perms.filter(p=>p.inheritedFrom&&!(p.roles||[]).includes('owner')&&!avaPermDe(p,eu)).map(p=>{const g=p.grantedToV2||{};return (g.siteGroup||g.group||g.user||g.siteUser||{}).displayName||'';}).filter(Boolean)};
   avaPastaAtualizar();
 }
 /* parar de herdar as permissões: precisa de um token do SharePoint (Graph não faz isso) */
