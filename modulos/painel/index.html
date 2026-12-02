@@ -805,7 +805,9 @@ async function carregarFonte(k){
     FONTES[k].dados=d; if(resumoAnterior && !d.resumo) d.resumo=resumoAnterior;
     marcarFonte(k,'ok');
     if(EMBED[k] && EMBED[k].patch) calcularResumoEmbed(k);
-  }catch(e){ console.error('['+k+']',e); marcarFonte(k,'erro', e&&e.message||String(e)); }
+    /* mostra a área assim que ESTA fonte termina (não espera as outras) */
+    const ab=abaAtiva(); if(ab==='geral') renderGeral(); else if(ABA_FONTE[ab]===k && !EMBED[k]) renderAba(ab);
+  }catch(e){ console.error('['+k+']',e); marcarFonte(k,'erro', e&&e.message||String(e)); const ab=abaAtiva(); if(ABA_FONTE[ab]===k && !EMBED[k]) renderAba(ab); }
 }
 async function carregarTudo(silencioso){
   if(_carregando||!msAccount||!PAINEL.nivel||PAINEL.nivel==='bloqueado') return;
