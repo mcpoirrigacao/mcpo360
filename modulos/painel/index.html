@@ -210,6 +210,17 @@ main.largo section.pane{animation:none;}
 .sub-campo{display:flex;align-items:center;gap:6px;font-size:.68rem;text-transform:uppercase;letter-spacing:.5px;color:var(--texto-suave);}
 .sub-campo input,.sub-campo select{border:1px solid var(--borda);border-radius:4px;padding:5px 8px;font-size:.82rem;background:#fffdf9;color:var(--texto);text-transform:none;letter-spacing:0;}
 .sub-aviso .note{margin:12px 20px 0;}
+.dre-sub{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;}
+.dre-sub button{border:1px solid var(--borda);background:#fff;border-radius:16px;padding:6px 14px;font-size:.78rem;font-weight:600;color:var(--texto-suave);cursor:pointer;}
+.dre-sub button.ativo{background:var(--azul-escuro);color:#fff;border-color:var(--azul-escuro);}
+table.dre td.l{min-width:240px;}
+table.dre td.ind{padding-left:24px;color:var(--texto-suave);}
+table.dre tr.cab td{background:#f3f1ea;font-weight:700;color:var(--azul-escuro);font-size:.7rem;text-transform:uppercase;letter-spacing:.3px;}
+table.dre tr.forte td{font-weight:700;background:#fbf7ef;}
+table.dre tr.final td{font-weight:700;background:var(--areia-escura);color:var(--azul-escuro);border-top:2px solid var(--azul-escuro);}
+table.dre td.vn{color:var(--erro);} table.dre td.vp{color:var(--verde);}
+.dre-nota{font-size:.7rem;color:var(--texto-suave);margin-top:8px;}
+
 .embed-wrap{background:transparent;border:0;border-radius:0;overflow:hidden;}
 .embed-wrap iframe{display:block;width:100%;height:calc(100vh - 190px);min-height:520px;border:0;background:var(--areia);}
 body.modo-tv .embed-wrap iframe{height:calc(100vh - 190px);}
@@ -273,6 +284,7 @@ body.modo-tv .embed-wrap iframe{height:calc(100vh - 190px);}
   </div>
   <nav class="tabs" id="tabs">
     <button data-tab="geral" class="active">Visão Geral</button>
+    <button data-tab="dre" data-area="dre">DRE<span class="dot" data-dot="dre"></span></button>
     <button data-tab="comercial" data-area="crm">Comercial<span class="dot" data-dot="crm"></span></button>
     <button data-tab="crmsam" data-area="sam">CRM SAM<span class="dot" data-dot="sam"></span></button>
     <button data-tab="faturamento" data-area="fat">Gestão Balcão - Peças<span class="dot" data-dot="fat"></span></button>
@@ -303,6 +315,21 @@ body.modo-tv .embed-wrap iframe{height:calc(100vh - 190px);}
   <section class="pane" id="pane-obras"><div class="subnav" id="sub-obr"><div class="sub-itens"></div><div class="sub-dir"><div class="sub-ctl"></div><span class="fonte-chip" data-chip="obr"></span></div></div><div id="obr-aviso" class="sub-aviso"></div><div class="embed-wrap" id="embed-obr"></div></section>
   <section class="pane" id="pane-entregas"><div class="subnav" id="sub-ent"><div class="sub-itens"></div><div class="sub-dir"><div class="sub-ctl"></div><span class="fonte-chip" data-chip="ent"></span></div></div><div id="ent-aviso" class="sub-aviso"></div><div class="embed-wrap" id="embed-ent"></div></section>
   <section class="pane" id="pane-crmsam"><div class="subnav" id="sub-sam"><div class="sub-itens"></div><div class="sub-dir"><div class="sub-ctl"></div><span class="fonte-chip" data-chip="sam"></span></div></div><div id="sam-aviso" class="sub-aviso"></div><div class="embed-wrap" id="embed-sam"></div></section>
+
+  <!-- ============================ DRE ============================ -->
+  <section class="pane" id="pane-dre">
+    <div class="pane-head">
+      <div><h2 class="pane-title">DRE · Demonstrações financeiras</h2><p class="pane-desc" id="dre-desc">DRE, balanço e fluxo de caixa a partir dos arquivos mensais da pasta DRE.</p></div>
+      <div class="ctl-pane"><label for="dre-mes">Mês</label><select id="dre-mes"></select></div>
+      <span class="fonte-chip" data-chip="dre"></span>
+    </div>
+    <div id="dre-aviso"></div>
+    <div id="dre-corpo">
+      <div class="totals-strip c5" id="dre-strip"></div>
+      <div class="dre-sub" id="dre-sub"><button type="button" data-sub="dre" class="ativo">DRE</button><button type="button" data-sub="bp">Balanço patrimonial</button><button type="button" data-sub="dfc">Fluxo de caixa</button><button type="button" data-sub="evol">Evolução mensal</button></div>
+      <div id="dre-conteudo"></div>
+    </div>
+  </section>
 
   <!-- ============================ ORÇAMENTOS ============================ -->
   <section class="pane" id="pane-orcamentos">
@@ -725,10 +752,12 @@ const FONTES={
   ent:{ nome:'Entrega Técnica', onde:'SharePoint › Entrega Técnica › _dados', estado:'idle', msg:'', quando:null, dados:null },
   cmp:{ nome:'Compras-estoque', onde:'SharePoint › Compras-estoque', estado:'idle', msg:'', quando:null, dados:null },
   orc:{ nome:'Orçamentos Montagem', onde:'SharePoint › Orçamentos Montagem/Historico_montagem', estado:'idle', msg:'', quando:null, dados:null },
+  dre:{ nome:'DRE', onde:'SharePoint › DRE (um Excel por mês)', estado:'idle', msg:'', quando:null, dados:null },
 };
 const CARREGADORES={}, RENDER={}, RESUMO={};
-const ABA_FONTE={ compras:'cmp', comercial:'crm', crmsam:'sam', faturamento:'fat', assistencia:'ast', obras:'obr', entregas:'ent', orcamentos:'orc' };
-function areaVisivel(k){ return PAINEL.nivel==='admin' || PAINEL.params.areas[k]!==false; }
+const ABA_FONTE={ compras:'cmp', comercial:'crm', crmsam:'sam', faturamento:'fat', assistencia:'ast', obras:'obr', entregas:'ent', orcamentos:'orc', dre:'dre' };
+/* o DRE não depende dos parâmetros do painel: só quem tem o módulo DRE na Central vê */
+function areaVisivel(k){ if(k==='dre') return !!dreNivel(); return PAINEL.nivel==='admin' || PAINEL.params.areas[k]!==false; }
 
 function marcarFonte(k, estado, msg){
   const f=FONTES[k]; f.estado=estado; f.msg=msg||'';
@@ -796,7 +825,7 @@ async function renderAba(tab){
 function renderGeral(){
   const [y,m]=FILTRO.ym.split('-');
   document.getElementById('geral-desc').textContent=`Resumo de ${MESES_LONGO[+m-1]}/${y}. Clique num bloco para abrir a tela completa da área.`;
-  const ordem=[['crm','comercial'],['sam','crmsam'],['fat','faturamento'],['cmp','compras'],['ast','assistencia'],['obr','obras'],['ent','entregas'],['orc','orcamentos']].filter(([k])=>areaVisivel(k));
+  const ordem=[['dre','dre'],['crm','comercial'],['sam','crmsam'],['fat','faturamento'],['cmp','compras'],['ast','assistencia'],['obr','obras'],['ent','entregas'],['orc','orcamentos']].filter(([k])=>areaVisivel(k));
   document.getElementById('geral-areas').innerHTML=ordem.map(([k,tab])=>{
     const f=FONTES[k];
     let corpo;
@@ -1033,6 +1062,234 @@ document.getElementById('btn-tv').addEventListener('click', ()=>{
   }, seg*1000);
   toast(`Modo TV: troca de aba a cada ${seg} s. Clique em 📺 de novo para sair.`);
 });
+
+/* =====================================================================
+   DRE — demonstrações financeiras (DRE, Balanço e Fluxo de caixa)
+   Fonte: pasta "DRE" do SharePoint, um Excel por mês (os anteriores ficam guardados).
+   Só aparece para quem tem o módulo "DRE" marcado na Central do MCPO 360.
+   O painel guarda um resumo dos arquivos já lidos em DRE/_dre_resumo.json (só quem
+   administra o DRE grava), para não baixar todos os Excel a cada abertura.
+   ===================================================================== */
+const DRE_PASTA='DRE', DRE_RESUMO='_dre_resumo.json', DRE_FORMATO=1;
+function dreNivel(){ const s=_mcpo360(); try{ return (s && s.nivel && s.nivel('dre')) || ''; }catch(e){ return ''; } }
+let _xlsxPromise=null;
+function carregarXLSX(){
+  if(window.XLSX) return Promise.resolve();
+  if(_xlsxPromise) return _xlsxPromise;
+  _xlsxPromise=new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload=()=>res(); s.onerror=()=>{ _xlsxPromise=null; rej(new Error('não foi possível carregar o leitor de Excel')); }; document.head.appendChild(s); });
+  return _xlsxPromise;
+}
+const DRE_ABAS=['DRE CY','DRE R12','BP','DFC CY','DFC R12'];
+function _dTxt(v){ return v==null?'':String(v).replace(/\s+/g,' ').trim(); }
+function _dNum(v){ if(typeof v==='number') return isFinite(v)?v:null; const t=_dTxt(v); if(!t) return null; const x=Number(t); return isFinite(x)?x:null; }
+function _dRef(v){
+  if(v instanceof Date && !isNaN(v)) return v.getUTCFullYear()+'-'+String(v.getUTCMonth()+1).padStart(2,'0');
+  if(typeof v==='number'){ const d=new Date(Math.round((v-25569)*864e5)); return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0'); }
+  const m=_dTxt(v).match(/(\d{4})-(\d{2})/); return m?m[1]+'-'+m[2]:null;
+}
+function _dColsConsol(linha){ const c=[]; (linha||[]).forEach((v,i)=>{ if(_dTxt(v).toLowerCase()==='consolidado') c.push(i); }); return c; }
+/* lê um bloco de linhas: rótulo na primeira célula com texto entre colIni..colFim, valores nas colunas pedidas */
+function _dBloco(rows, ini, fim, colIni, colFim, cols, parar){
+  const out=[]; let grupo='';
+  for(let r=ini;r<=fim&&r<rows.length;r++){
+    const row=rows[r]||[];
+    let rot='', nivel=0;
+    for(let c=colIni;c<=colFim;c++){ const t=row[c] instanceof Date?'':_dTxt(row[c]); if(t){ rot=t; nivel=c-colIni; break; } }
+    if(/^check$/i.test(rot)) continue;
+    const v=cols.map(c=>_dNum(row[c]));
+    const temValor=v.some(x=>x!=null);
+    if(!rot && !temValor) continue;
+    if(rot && !temValor){ grupo=rot; out.push({l:rot, n:nivel, cab:1}); continue; }
+    if(!rot){ out.push({l:'Total '+(grupo||'').toLowerCase(), n:nivel, tot:1, v}); continue; }
+    out.push({l:rot, n:nivel, v, tot:/^total/i.test(rot)?1:0});
+    if(parar && parar.test(rot)) break;
+  }
+  return out;
+}
+function _dSemValores(rows){ return rows.every(x=>!x.v||x.v.every(v=>v==null||v===0)); }
+function extrairDRE(wb){
+  const lin=n=>wb.Sheets[n]?XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}):null;
+  const cy=lin('DRE CY'); if(!cy) throw new Error('a aba "DRE CY" não foi encontrada');
+  let hdr=-1; for(let i=0;i<12&&hdr<0;i++){ if(_dColsConsol(cy[i]).length>=4) hdr=i; }
+  if(hdr<0) throw new Error('colunas "Consolidado" não encontradas na aba DRE CY');
+  const cCy=_dColsConsol(cy[hdr]);   /* [acumulado, acumulado ano anterior, mês, mês ano anterior] */
+  let dataLin=hdr+1; while(dataLin<hdr+4 && !_dRef((cy[dataLin]||[])[cCy[0]])) dataLin++;
+  const ref=_dRef((cy[dataLin]||[])[cCy[0]]), refAnt=_dRef((cy[dataLin]||[])[cCy[1]]);
+  if(!ref) throw new Error('data de referência não encontrada na aba DRE CY');
+  const FIM_DRE=/^resultado do exerc/i;
+  const dre=_dBloco(cy, dataLin+1, dataLin+80, 0, 3, cCy.slice(0,4), FIM_DRE).map(x=>{
+    if(!x.v) return x; const [acum,acumAnt,mes,mesAnt]=x.v; return {l:x.l, n:x.n, tot:x.tot, acum, acumAnt, mes, mesAnt};
+  });
+  let r12=[];
+  const r=lin('DRE R12');
+  if(r){ let h=-1; for(let i=0;i<12&&h<0;i++){ if(_dColsConsol(r[i]).length>=2) h=i; }
+    if(h>=0){ const c=_dColsConsol(r[h]); r12=_dBloco(r, h+2, h+80, 0, 3, c.slice(0,2), FIM_DRE).map(x=>x.v?{l:x.l, v:x.v[0], ant:x.v[1]}:x); } }
+  let bp={ativo:[], passivo:[]};
+  const b=lin('BP');
+  if(b){ let h=-1; for(let i=0;i<14&&h<0;i++){ if(_dColsConsol(b[i]).length>=4) h=i; }
+    if(h>=0){ const c=_dColsConsol(b[h]); const ini=h+2;
+      const corta=a=>{ const i=a.findIndex(x=>/^total do (ativo|passivo)/i.test(x.l)); return i>=0?a.slice(0,i+1):a; };
+      const conv=x=>x.v?{l:x.l, n:x.n, tot:x.tot, v:x.v[0], ant:x.v[1]}:x;
+      bp.ativo=corta(_dBloco(b, ini, ini+70, 0, c[0]-5, [c[0],c[1]])).map(conv);
+      bp.passivo=corta(_dBloco(b, ini, ini+70, c[1]+2, c[2]-5, [c[2],c[3]])).map(conv); } }
+  const dfc=n=>{ const d=lin(n); if(!d) return [];
+    let col=-1, li=-1; for(let i=0;i<14&&col<0;i++){ (d[i]||[]).forEach((v,j)=>{ if(col<0 && _dRef(v) && (v instanceof Date || typeof v==='number')) { col=j; li=i; } }); }
+    if(col<0) return [];
+    return _dBloco(d, li+1, li+70, 0, col-1, [col]).map(x=>x.v?{l:x.l, n:x.n, tot:x.tot, v:x.v[0]}:x); };
+  return { formato:1, ref, refAnt, dre, r12, bp, dfcCy:dfc('DFC CY'), dfcR12:dfc('DFC R12') };
+}
+async function gravarResumoDRE(p, obj, etag){
+  const t=await getGraphToken(); if(!t) return false;
+  const url=`https://graph.microsoft.com/v1.0/drives/${p.driveId}/items/${p.itemId}:/${encodeURIComponent(DRE_RESUMO)}:/content`+(etag?'':'?@microsoft.graph.conflictBehavior=replace');
+  const h={Authorization:'Bearer '+t,'Content-Type':'application/json'}; if(etag) h['If-Match']=etag;
+  try{ const r=await fetch(url,{method:'PUT', headers:h, body:JSON.stringify(obj)}); return r.ok; }catch(e){ return false; }
+}
+CARREGADORES.dre = async ()=>{
+  const p=await pastaPorLink(null, DRE_PASTA);
+  const t=await getGraphToken(); if(!t) throw new Error('Sem token Microsoft.');
+  let url=`https://graph.microsoft.com/v1.0/drives/${p.driveId}/items/${p.itemId}/children?$top=200`, itens=[];
+  while(url){
+    const r=await lerUrl(url,{headers:{Authorization:'Bearer '+t}});
+    if(r.status===403||r.status===401) throw new Error('sem permissão de leitura na pasta DRE');
+    if(!r.ok) throw new Error('falha ao listar a pasta DRE ('+r.status+')');
+    const d=await r.json(); itens=itens.concat(d.value||[]); url=d['@odata.nextLink']||null;
+  }
+  let webUrl='';
+  try{ const r=await lerUrl(`https://graph.microsoft.com/v1.0/drives/${p.driveId}/items/${p.itemId}?$select=webUrl`,{headers:{Authorization:'Bearer '+t}}); if(r.ok) webUrl=(await r.json()).webUrl||''; }catch(e){}
+  const arqs=itens.filter(i=>i.file && /\.xlsx$/i.test(i.name) && !/^~\$/.test(i.name));
+  let cache={arquivos:{}}, etag=null;
+  try{ const r=await lerNaPasta(p, DRE_RESUMO); if(r.data && r.data.arquivos){ cache=JSON.parse(JSON.stringify(r.data)); etag=r.etag; } }catch(e){}
+  const novo={}, erros=[]; let mudou=false;
+  for(const it of arqs){
+    const c=cache.arquivos[it.id];
+    if(c && c.etag===it.eTag && c.formato===DRE_FORMATO){ novo[it.id]=c; continue; }
+    try{
+      await carregarXLSX();
+      const buf=await baixarBinarioSP(it);
+      const wb=XLSX.read(buf,{type:'array', sheets:DRE_ABAS, cellDates:true});
+      novo[it.id]=Object.assign({nome:it.name, etag:it.eTag, modificado:it.lastModifiedDateTime||''}, extrairDRE(wb), {formato:DRE_FORMATO});
+      mudou=true;
+    }catch(e){ erros.push(it.name+': '+(e.message||e)); }
+  }
+  if(Object.keys(cache.arquivos).some(k=>!novo[k])) mudou=true;
+  if(mudou && dreNivel()==='admin') await gravarResumoDRE(p, {formato:DRE_FORMATO, atualizadoEm:new Date().toISOString(), atualizadoPor:emailAtual(), arquivos:novo}, etag);
+  /* um demonstrativo por mês: se houver dois arquivos do mesmo mês, vale o salvo por último */
+  const porRef={};
+  Object.values(novo).forEach(d=>{ if(!d.ref) return; const a=porRef[d.ref]; if(!a || (d.modificado||'')>(a.modificado||'')) porRef[d.ref]=d; });
+  return { porRef, meses:Object.keys(porRef).sort(), erros, arquivos:arqs.length, webUrl };
+};
+
+/* ------------------------------ DRE: telas ------------------------------ */
+const DRE_F={ ref:'', sub:'dre' };
+const DRE_RX={ rb:/^receita operacional bruta/i, rl:/^receita operacional l[ií]quida/i, lb:/^lucro bruto/i, eb:/^e\s*b\s*i\s*t\s*d\s*a/i,
+  ro:/^resultado operacional/i, res:/^resultado do exerc/i, caixa:/^caixa/i, pl:/^total patrim/i, ativo:/^total do ativo/i };
+const DRE_FORTE=/^(receita operacional|lucro bruto|e\s*b\s*i\s*t\s*d\s*a|resultado|recursos l[ií]quidos|fluxos? de caixa l[ií]quido|total)/i;
+const DRE_FILHO=/^(\(-\)|despesas (comerciais|administrativas|com deprecia)|outras receitas|resultado de equival|receitas financeiras|despesas financeiras|imposto de renda)/i;
+function dreLinha(arr, rx){ return (arr||[]).find(x=>!x.cab && rx.test(x.l)) || null; }
+function dreRot(l){ return /^e\s*b\s*i\s*t\s*d\s*a$/i.test(l)?'EBITDA':l; }
+function dreN(v){ if(v==null||!isFinite(v)) return '—'; const r=Math.round(v); return (r<0?'(':'')+Math.abs(r).toLocaleString('pt-BR')+(r<0?')':''); }
+function dreVar(a,b){ return (a==null||b==null||!b)?null:(a-b)/Math.abs(b); }
+function drePct(v, cor){ if(v==null||!isFinite(v)) return '<td class="num">—</td>'; const c=cor?(v>=0?' vp':' vn'):''; return `<td class="num${c}">${(v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})}%</td>`; }
+function dreTd(v){ return `<td class="num${v!=null&&v<0?' vn':''}">${dreN(v)}</td>`; }
+function dreMil(v){ return v==null?'—':brlK(v*1000); }
+function dreSel(){
+  const d=FONTES.dre.dados; if(!d||!d.meses.length) return null;
+  let ref=DRE_F.ref;
+  if(!ref || !d.porRef[ref]){ const ate=d.meses.filter(m=>m<=FILTRO.ym); ref=ate.length?ate[ate.length-1]:d.meses[d.meses.length-1]; }
+  DRE_F.ref=ref; return d.porRef[ref];
+}
+function dreClasse(x){ return x.cab?'cab':/^(resultado do exerc|total do (ativo|passivo)|fluxos? de caixa l[ií]quido)/i.test(x.l)?'final':DRE_FORTE.test(x.l)?'forte':''; }
+function dreTabDRE(d){
+  const rl=dreLinha(d.dre, DRE_RX.rl), base=rl&&rl.acum, baseM=rl&&rl.mes;
+  const r12={}; (d.r12||[]).forEach(x=>{ if(!x.cab && !(x.l in r12)) r12[x.l]=x; });
+  const tem12=(d.r12||[]).length>0;
+  const th=`<tr><th>Conta</th><th class="r">Mês</th><th class="r">AV%</th><th class="r">Mês ano ant.</th><th class="r">Var.</th><th class="r">Acum. ano</th><th class="r">AV%</th><th class="r">Acum. ano ant.</th><th class="r">Var.</th>${tem12?'<th class="r">12 meses</th><th class="r">12m ant.</th><th class="r">Var.</th>':''}</tr>`;
+  const tr=d.dre.map(x=>{
+    if(x.cab) return `<tr class="cab"><td colspan="${tem12?12:9}">${escapeHtml(dreRot(x.l))}</td></tr>`;
+    const q=r12[x.l]||{};
+    return `<tr class="${dreClasse(x)}"><td class="l${DRE_FILHO.test(x.l)?' ind':''}">${escapeHtml(dreRot(x.l))}</td>${dreTd(x.mes)}${drePct(baseM?x.mes/baseM:null)}${dreTd(x.mesAnt)}${drePct(dreVar(x.mes,x.mesAnt),1)}${dreTd(x.acum)}${drePct(base?x.acum/base:null)}${dreTd(x.acumAnt)}${drePct(dreVar(x.acum,x.acumAnt),1)}${tem12?dreTd(q.v)+dreTd(q.ant)+drePct(dreVar(q.v,q.ant),1):''}</tr>`;
+  }).join('');
+  return `<div class="tablewrap" style="max-height:none"><table class="dt dre"><thead>${th}</thead><tbody>${tr}</tbody></table></div>
+    <div class="dre-nota">Valores em R$ mil · coluna Consolidado · AV% = participação sobre a receita operacional líquida · Var. = variação contra o mesmo período do ano anterior.</div>`;
+}
+function dreTabBP(d){
+  const ra=rotuloYm(d.ref), rb=rotuloYm(d.refAnt);
+  const tab=(arr,tit)=>`<div class="card"><h3>${tit}</h3><div class="tablewrap" style="max-height:none"><table class="dt dre"><thead><tr><th>Conta</th><th class="r">${ra}</th><th class="r">${rb||'Ano ant.'}</th><th class="r">Var.</th></tr></thead><tbody>${
+    arr.map(x=>x.cab?`<tr class="cab"><td colspan="4">${escapeHtml(x.l)}</td></tr>`:`<tr class="${x.tot?dreClasse(x):''}"><td class="l${x.tot?'':' ind'}">${escapeHtml(x.l)}</td>${dreTd(x.v)}${dreTd(x.ant)}${drePct(dreVar(x.v,x.ant),1)}</tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="g2">${tab(d.bp.ativo,'Ativo')}${tab(d.bp.passivo,'Passivo e patrimônio líquido')}</div><div class="dre-nota">Valores em R$ mil · coluna Consolidado · comparação com ${rb||'o ano anterior'}.</div>`;
+}
+function dreTabDFC(d){
+  const m={}; (d.dfcR12||[]).forEach(x=>{ if(!x.cab && !(x.l in m)) m[x.l]=x; });
+  const tem12=(d.dfcR12||[]).length>0;
+  const tr=(d.dfcCy||[]).map(x=>x.cab?`<tr class="cab"><td colspan="${tem12?3:2}">${escapeHtml(x.l)}</td></tr>`
+    :`<tr class="${dreClasse(x)}"><td class="l${(x.tot||DRE_FORTE.test(x.l))?'':' ind'}">${escapeHtml(x.l)}</td>${dreTd(x.v)}${tem12?dreTd((m[x.l]||{}).v):''}</tr>`).join('');
+  return `<div class="tablewrap" style="max-height:none"><table class="dt dre"><thead><tr><th>Fluxo de caixa</th><th class="r">Acumulado do ano</th>${tem12?'<th class="r">Últimos 12 meses</th>':''}</tr></thead><tbody>${tr}</tbody></table></div><div class="dre-nota">Valores em R$ mil · coluna Consolidado · até ${rotuloYm(d.ref)}.</div>`;
+}
+function dreTabEvol(){
+  const dd=FONTES.dre.dados, meses=dd.meses;
+  const val=(ref,rx,campo)=>{ const l=dreLinha(dd.porRef[ref].dre, rx); return l?l[campo]:null; };
+  const linhas=[['Receita operacional líquida',DRE_RX.rl],['Lucro bruto',DRE_RX.lb],['EBITDA',DRE_RX.eb],['Resultado operacional',DRE_RX.ro],['Resultado do exercício',DRE_RX.res]];
+  const cx=ref=>{ const l=dreLinha(dd.porRef[ref].bp.ativo, DRE_RX.caixa); return l?l.v:null; };
+  const tb=`<div class="tablewrap" style="max-height:none"><table class="dt dre"><thead><tr><th>Conta (mês)</th>${meses.map(m=>`<th class="r">${rotuloYm(m)}</th>`).join('')}</tr></thead><tbody>${
+    linhas.map(([n,rx])=>`<tr class="${/^resultado do/i.test(n)?'final':'forte'}"><td class="l">${n}</td>${meses.map(m=>dreTd(val(m,rx,'mes'))).join('')}</tr>`).join('')+
+    `<tr><td class="l">Margem bruta</td>${meses.map(m=>{ const a=val(m,DRE_RX.lb,'mes'), b=val(m,DRE_RX.rl,'mes'); return drePct(b?a/b:null); }).join('')}</tr>`+
+    `<tr><td class="l">Resultado acumulado no ano</td>${meses.map(m=>dreTd(val(m,DRE_RX.res,'acum'))).join('')}</tr>`+
+    `<tr><td class="l">Caixa no fim do mês</td>${meses.map(m=>dreTd(cx(m))).join('')}</tr>`}</tbody></table></div>`;
+  return `<div class="card"><h3>Evolução mensal <span class="h3-side">um ponto por arquivo enviado · R$</span></h3><div class="chart-box"><canvas id="c-dre-evol"></canvas></div></div>
+    <div class="card"><h3>Por mês <span class="h3-side">R$ mil</span></h3>${tb}</div>`;
+}
+RENDER.dre = ()=>{
+  const dd=FONTES.dre.dados, nv=dreNivel();
+  const sel=document.getElementById('dre-mes'), corpo=document.getElementById('dre-conteudo'), strip=document.getElementById('dre-strip');
+  const pasta=dd.webUrl?` <a href="${escapeHtml(dd.webUrl)}" target="_blank" rel="noopener">abrir a pasta DRE ↗</a>`:'';
+  const err=dd.erros.length?`<div class="note erro">Não foi possível ler: ${escapeHtml(dd.erros.join(' · '))}</div>`:'';
+  if(!dd.meses.length){
+    sel.innerHTML=''; strip.innerHTML='';
+    corpo.innerHTML=err+`<div class="vazio">Nenhum demonstrativo na pasta DRE ainda.${nv==='admin'?' Envie o Excel do mês (o mesmo modelo das abas DRE CY, DRE R12, BP, DFC CY e DFC R12) — um arquivo por mês, sem apagar os anteriores.'+pasta:''}</div>`;
+    return;
+  }
+  const d=dreSel();
+  sel.innerHTML=dd.meses.slice().reverse().map(m=>`<option value="${m}" ${m===DRE_F.ref?'selected':''}>${rotuloYm(m)}</option>`).join('');
+  document.getElementById('dre-desc').innerHTML=`Demonstrativo de ${escapeHtml(rotuloYm(d.ref))} (arquivo ${escapeHtml(d.nome)}) · ${dd.meses.length} mês(es) na pasta.`+(nv==='admin'?pasta:'');
+  const L=rx=>dreLinha(d.dre,rx)||{}, rl=L(DRE_RX.rl), lb=L(DRE_RX.lb), eb=L(DRE_RX.eb), res=L(DRE_RX.res);
+  const cx=dreLinha(d.bp.ativo,DRE_RX.caixa)||{}, pl=dreLinha(d.bp.passivo,DRE_RX.pl)||{};
+  const r12=dreLinha(d.r12,DRE_RX.res)||{};
+  const vr=(a,b)=>{ const v=dreVar(a,b); return v==null?'':' · '+(v>=0?'+':'')+(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% x ano ant.'; };
+  strip.innerHTML=
+    tbox('Receita líquida · mês', dreMil(rl.mes), 'acumulado '+dreMil(rl.acum)+vr(rl.acum,rl.acumAnt)) +
+    tbox('Margem bruta · ano', rl.acum?pct(lb.acum/rl.acum):'—', 'lucro bruto '+dreMil(lb.acum)+' · mês '+(rl.mes?pct(lb.mes/rl.mes):'—')) +
+    tbox('EBITDA · ano', dreMil(eb.acum), 'mês '+dreMil(eb.mes)+(rl.acum?' · '+pct(eb.acum/rl.acum)+' da receita':''), {sm:true}) +
+    tbox('Resultado · ano', dreMil(res.acum), 'mês '+dreMil(res.mes)+(r12.v!=null?' · 12 meses '+dreMil(r12.v):''), {accent:true}) +
+    tbox('Caixa', dreMil(cx.v), 'patrimônio líquido '+dreMil(pl.v), {sm:true});
+  document.querySelectorAll('#dre-sub button').forEach(b=>b.classList.toggle('ativo', b.dataset.sub===DRE_F.sub));
+  corpo.innerHTML=err+(DRE_F.sub==='bp'?dreTabBP(d):DRE_F.sub==='dfc'?`<div class="card">${dreTabDFC(d)}</div>`:DRE_F.sub==='evol'?dreTabEvol():`<div class="card">${dreTabDRE(d)}</div>`);
+  if(DRE_F.sub==='evol'){
+    const meses=dd.meses, v=(m,rx)=>{ const l=dreLinha(dd.porRef[m].dre,rx); return l&&l.mes!=null?l.mes*1000:null; };
+    grafico('c-dre-evol',{ data:{ labels:meses.map(rotuloYm), datasets:[
+      { type:'bar', label:'Receita líquida', data:meses.map(m=>v(m,DRE_RX.rl)), backgroundColor:COR.azul },
+      { type:'bar', label:'Lucro bruto', data:meses.map(m=>v(m,DRE_RX.lb)), backgroundColor:COR.verde },
+      { type:'line', label:'EBITDA', data:meses.map(m=>v(m,DRE_RX.eb)), borderColor:COR.ouro, backgroundColor:COR.ouro, tension:.25 },
+      { type:'line', label:'Resultado', data:meses.map(m=>v(m,DRE_RX.res)), borderColor:COR.ferrugem, backgroundColor:COR.ferrugem, tension:.25 } ]},
+      options:{ interaction:{mode:'index',intersect:false}, plugins:{ legend:{position:'bottom'}, tooltip:tipBrl }, scales:{ y:eixoBrl, x:semGrade } } });
+  }
+};
+RESUMO.dre = ()=>{
+  const dd=FONTES.dre.dados;
+  if(!dd.meses.length) return {kpis:[], msg:'Nenhum demonstrativo na pasta DRE ainda.'};
+  const ate=dd.meses.filter(m=>m<=FILTRO.ym), ref=ate.length?ate[ate.length-1]:dd.meses[dd.meses.length-1], d=dd.porRef[ref];
+  const L=rx=>dreLinha(d.dre,rx)||{}, rl=L(DRE_RX.rl), lb=L(DRE_RX.lb), eb=L(DRE_RX.eb), res=L(DRE_RX.res);
+  const cx=dreLinha(d.bp.ativo,DRE_RX.caixa)||{}, r12=dreLinha(d.r12,DRE_RX.res)||{};
+  return { kpis:[
+    {l:'Receita líquida · ano', v:dreMil(rl.acum), s:'mês '+dreMil(rl.mes)},
+    {l:'Margem bruta · ano', v:rl.acum?pct(lb.acum/rl.acum):'—', s:'lucro bruto '+dreMil(lb.acum)},
+    {l:'EBITDA · ano', v:dreMil(eb.acum), s:'mês '+dreMil(eb.mes), cls:eb.acum<0?'neg':''},
+    {l:'Resultado · ano', v:dreMil(res.acum), s:'mês '+dreMil(res.mes), cls:res.acum<0?'neg':''},
+    {l:'Resultado 12m', v:dreMil(r12.v), s:r12.ant!=null?'12m anteriores '+dreMil(r12.ant):'', cls:r12.v<0?'neg':''},
+    {l:'Caixa', v:dreMil(cx.v), s:'fim de '+rotuloYm(ref)} ],
+    rodape:'Demonstrativo de '+rotuloYm(ref)+(ref!==FILTRO.ym?' (último até o mês escolhido)':'')+' · consolidado' };
+};
+document.getElementById('dre-mes').addEventListener('change', e=>{ DRE_F.ref=e.target.value; RENDER.dre(); });
+document.getElementById('dre-sub').addEventListener('click', e=>{ const b=e.target.closest('button[data-sub]'); if(!b) return; DRE_F.sub=b.dataset.sub; RENDER.dre(); });
 
 /* =====================================================================
    TELAS DOS APPS EM MODO VISUALIZAÇÃO

@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612020935';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612021400';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -37,6 +37,10 @@ const MODULOS = [
   { id: 'painel', dir: 'painel', sigla: 'PA', curto: 'Painel', nome: 'Painel 360', grupo: 'Visão', desc: 'Visão geral dos apps para a diretoria',
     niveis: ['admin', 'comum'], pasta: { link: LINK_PAINEL, caminhos: ['Painel'] },
     papel: n => n === 'admin' ? 'write' : 'read', le: () => ['assistencia', 'pecas', 'compras', 'obras', 'entregas', 'orcamento', 'crmsam', 'followup', 'treinamentos'] },
+  /* DRE: aparece dentro do Painel 360 (aba DRE), sem item próprio no menu. Admin = envia os arquivos mensais na pasta DRE. */
+  { id: 'dre', dir: 'painel', sigla: 'DR', curto: 'DRE', nome: 'DRE (no Painel 360)', grupo: 'Visão', desc: 'DRE, balanço e fluxo de caixa — aba DRE do Painel 360',
+    niveis: ['admin', 'comum'], rotulos: { admin: 'Admin (envia arquivos)', comum: 'Visualiza' }, pasta: { caminhos: ['DRE'], criar: true },
+    papel: n => n === 'admin' ? 'write' : 'read', semMenu: true },
   { id: 'assistencia', dir: 'assistencia', sigla: 'AT', curto: 'Assist.', nome: 'Assistência Técnica', grupo: 'Operação', desc: 'OS, faturamento e comissão dos técnicos',
     niveis: ['admin', 'comum'], pasta: { caminhos: ['assistencia'] }, papel: () => 'write',
     acesso: [['assistencia', 'assistencia_acesso.json']] },
@@ -293,6 +297,7 @@ const funcoes = () => (conta && conta.idTokenClaims && Array.isArray(conta.idTok
 function recalcular() { NIVEIS = niveisDe(ACESSOS, emailAtual(), funcoes()); }
 const ehAdminCentral = () => NIVEIS.central === 'admin';
 const meusModulos = () => MODULOS.filter(m => NIVEIS[m.id]);
+const modulosMenu = () => meusModulos().filter(m => !m.semMenu);
 
 /* ---------------- telas ---------------- */
 const TELAS = ['login', 'carregando', 'sem-acesso', 'inicio', 'central', 'uso', 'modulo'];
@@ -305,7 +310,7 @@ function renderMenu(ativo) {
   let h = `<button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="${!fechado}" aria-label="${fechado ? 'Abrir menu' : 'Fechar menu'}" title="${fechado ? 'Abrir menu' : 'Fechar menu'}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="${fechado ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'}"/></svg><span class="txt">Recolher menu</span></button>`;
   h += menuItem('inicio', 'Início', ativo === 'inicio', 'IN');
   let grupo = '';
-  for (const m of meusModulos()) {
+  for (const m of modulosMenu()) {
     if (m.grupo !== grupo) { grupo = m.grupo; h += `<div class="grupo">${esc(grupo)}</div>`; }
     h += menuItem(m.id, m.nome, ativo === m.id, m.sigla, rotulo(m, NIVEIS[m.id]));
   }
@@ -325,7 +330,7 @@ function alternarMenu(forcar) {
   const r = (location.hash || '#inicio').slice(1) || 'inicio'; renderMenu(r);
 }
 function renderInicio() {
-  const mods = meusModulos();
+  const mods = modulosMenu();
   const nome = (conta && conta.name) ? conta.name.split(' ')[0] : emailAtual().split('@')[0];
   let h = `<div class="cab"><div><h1>Olá, ${esc(nome)}</h1><p>Você tem acesso a ${mods.length} módulo(s). Os dados continuam nas mesmas pastas do SharePoint MCPOIRRIGACAO.</p></div></div>`;
   if (ehAdminCentral() && !ACESSOS) h += `<div class="alerta" style="margin-bottom:16px"><b>A Central de acessos ainda não foi criada.</b> Abra a <a href="#central">Central de acessos</a> e use “Importar listas dos apps” para trazer quem já usa cada app.</div>`;
@@ -351,6 +356,7 @@ function rota() {
   /* sessão Microsoft expirada: não é falta de acesso, é só confirmar o login */
   if (_pedindo && !ACESSOS) { $('login-erro').textContent = 'Sua sessão expirou. Clique em Entrar para continuar.'; mostrarTela('login'); renderMenu(); return; }
   if (!meusModulos().length && !ehAdminCentral()) { $('sem-acesso-email').textContent = emailAtual(); $('sem-acesso-erro').textContent = ACESSOS_ERRO ? 'Detalhe: ' + ACESSOS_ERRO : ''; mostrarTela('sem-acesso'); renderMenu(); return; }
+  if (r === 'dre') { location.hash = NIVEIS.painel ? '#painel' : '#inicio'; return; }   /* o DRE é uma aba do Painel 360 */
   if (MOD[r] && NIVEIS[r]) { renderMenu(r); mostrarTela('modulo'); abrirModulo(r); document.title = MOD[r].nome + ' · MCPO 360'; return; }
   if (r === 'central' && ehAdminCentral()) { renderMenu(r); renderCentral(); mostrarTela('central'); document.title = 'Central de acessos · MCPO 360'; return; }
   if (r === 'uso' && ehAdminCentral()) { renderMenu(r); mostrarTela('uso'); renderUso(); document.title = 'Uso · MCPO 360'; return; }
