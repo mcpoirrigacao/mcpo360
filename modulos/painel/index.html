@@ -1188,7 +1188,17 @@ const DRE_FILHO=/^(\(-\)|despesas (comerciais|administrativas|com deprecia)|outr
 function dreLinha(arr, rx){ return (arr||[]).find(x=>!x.cab && rx.test(x.l)) || null; }
 function dreRot(l){ return /^e\s*b\s*i\s*t\s*d\s*a$/i.test(l)?'EBITDA':l; }
 function dreN(v){ if(v==null||!isFinite(v)) return '—'; const r=Math.round(v); return (r<0?'(':'')+Math.abs(r).toLocaleString('pt-BR')+(r<0?')':''); }
-function dreVar(a,b){ return (a==null||b==null||!b)?null:(a-b)/Math.abs(b); }
+/* variação horizontal: a/b − 1 (quanto a conta cresceu ou caiu). Base quase zero → "—"; troca de sinal → "n/s" (não significativo).
+   A cor mostra o efeito no resultado: verde se o valor ficou maior (mais receita ou menos despesa), vermelho se ficou menor. */
+function dreVar(a,b){ if(a==null||b==null||Math.abs(b)<0.5) return null; if(a!==0 && (a<0)!==(b<0)) return NaN; return a/b-1; }
+function dreVarTd(a,b,neutro){
+  const v=dreVar(a,b);
+  if(v==null) return '<td class="num">—</td>';
+  if(isNaN(v)) return `<td class="num ${neutro?'':a>b?'vp':'vn'}" title="mudou de sinal: variação não significativa">n/s</td>`;
+  const txt=Math.abs(v)>9.99?(v>0?'>+999%':'<−999%'):(v>0?'+':'')+(v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+  return `<td class="num${neutro||Math.abs(a-b)<0.5?'':a>b?' vp':' vn'}">${txt}</td>`;
+}
+function dreYmMais(ym,k){ const [y,m]=ym.split('-').map(Number); const d=new Date(y,m-1+k,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 function drePct(v, cor){ if(v==null||!isFinite(v)) return '<td class="num">—</td>'; const c=cor?(v>=0?' vp':' vn'):''; return `<td class="num${c}">${(v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})}%</td>`; }
 function dreTd(v){ return `<td class="num${v!=null&&v<0?' vn':''}">${dreN(v)}</td>`; }
 function dreMil(v){ return v==null?'—':brlK(v*1000); }
@@ -1198,31 +1208,33 @@ function dreSel(){
   if(!ref || !d.porRef[ref]){ const ate=d.meses.filter(m=>m<=FILTRO.ym); ref=ate.length?ate[ate.length-1]:d.meses[d.meses.length-1]; }
   DRE_F.ref=ref; return d.porRef[ref];
 }
-function dreClasse(x){ return x.cab?'cab':/^(resultado do exerc|total do (ativo|passivo)|fluxos? de caixa l[ií]quido)/i.test(x.l)?'final':DRE_FORTE.test(x.l)?'forte':''; }
+function dreClasse(x){ return x.cab?'cab':/^(resultado do exerc|total do (ativo|passivo)|fluxos? de caixa l[ií]quido)/i.test(x.l)?'final':DRE_FILHO.test(x.l)?'':DRE_FORTE.test(x.l)?'forte':''; }
 function dreTabDRE(d){
   const rl=dreLinha(d.dre, DRE_RX.rl), base=rl&&rl.acum, baseM=rl&&rl.mes;
   const r12={}; (d.r12||[]).forEach(x=>{ if(!x.cab && !(x.l in r12)) r12[x.l]=x; });
   const tem12=(d.r12||[]).length>0;
-  const th=`<tr><th>Conta</th><th class="r">Mês</th><th class="r">AV%</th><th class="r">Mês ano ant.</th><th class="r">Var.</th><th class="r">Acum. ano</th><th class="r">AV%</th><th class="r">Acum. ano ant.</th><th class="r">Var.</th>${tem12?'<th class="r">12 meses</th><th class="r">12m ant.</th><th class="r">Var.</th>':''}</tr>`;
+  const R=rotuloYm, ref=d.ref, refA=dreYmMais(ref,-12), jan=ref.slice(0,4)+'-01', janA=refA.slice(0,4)+'-01';
+  const per=(a,b)=>a===b?R(b):R(a).split('/')[0]+'–'+R(b);
+  const th=`<tr><th>Conta</th><th class="r">${R(ref)}</th><th class="r">AV%</th><th class="r">${R(refA)}</th><th class="r">Var.</th><th class="r">${per(jan,ref)}</th><th class="r">AV%</th><th class="r">${per(janA,refA)}</th><th class="r">Var.</th>${tem12?`<th class="r">${R(dreYmMais(ref,-11))}–${R(ref)}</th><th class="r">${R(dreYmMais(refA,-11))}–${R(refA)}</th><th class="r">Var.</th>`:''}</tr>`;
   const tr=d.dre.map(x=>{
     if(x.cab) return `<tr class="cab"><td colspan="${tem12?12:9}">${escapeHtml(dreRot(x.l))}</td></tr>`;
     const q=r12[x.l]||{};
-    return `<tr class="${dreClasse(x)}"><td class="l${DRE_FILHO.test(x.l)?' ind':''}">${escapeHtml(dreRot(x.l))}</td>${dreTd(x.mes)}${drePct(baseM?x.mes/baseM:null)}${dreTd(x.mesAnt)}${drePct(dreVar(x.mes,x.mesAnt),1)}${dreTd(x.acum)}${drePct(base?x.acum/base:null)}${dreTd(x.acumAnt)}${drePct(dreVar(x.acum,x.acumAnt),1)}${tem12?dreTd(q.v)+dreTd(q.ant)+drePct(dreVar(q.v,q.ant),1):''}</tr>`;
+    return `<tr class="${dreClasse(x)}"><td class="l${DRE_FILHO.test(x.l)?' ind':''}">${escapeHtml(dreRot(x.l))}</td>${dreTd(x.mes)}${drePct(baseM?x.mes/baseM:null)}${dreTd(x.mesAnt)}${dreVarTd(x.mes,x.mesAnt)}${dreTd(x.acum)}${drePct(base?x.acum/base:null)}${dreTd(x.acumAnt)}${dreVarTd(x.acum,x.acumAnt)}${tem12?dreTd(q.v)+dreTd(q.ant)+dreVarTd(q.v,q.ant):''}</tr>`;
   }).join('');
   return `<div class="tablewrap" style="max-height:none"><table class="dt dre"><thead>${th}</thead><tbody>${tr}</tbody></table></div>
-    <div class="dre-nota">Valores em R$ mil · coluna Consolidado · AV% = participação sobre a receita operacional líquida · Var. = variação contra o mesmo período do ano anterior.</div>`;
+    <div class="dre-nota">Valores em R$ mil · coluna Consolidado · AV% = participação sobre a receita operacional líquida · Var. = quanto a conta cresceu ou caiu contra o mesmo período do ano anterior (verde melhora o resultado, vermelho piora; n/s = mudou de sinal).</div>`;
 }
 function dreTabBP(d){
   const ra=rotuloYm(d.ref), rb=rotuloYm(d.refAnt);
   const tab=(arr,tit)=>`<div class="card"><h3>${tit}</h3><div class="tablewrap" style="max-height:none"><table class="dt dre"><thead><tr><th>Conta</th><th class="r">${ra}</th><th class="r">${rb||'Ano ant.'}</th><th class="r">Var.</th></tr></thead><tbody>${
-    arr.map(x=>x.cab?`<tr class="cab"><td colspan="4">${escapeHtml(x.l)}</td></tr>`:`<tr class="${x.tot?dreClasse(x):''}"><td class="l${x.tot?'':' ind'}">${escapeHtml(x.l)}</td>${dreTd(x.v)}${dreTd(x.ant)}${drePct(dreVar(x.v,x.ant),1)}</tr>`).join('')}</tbody></table></div></div>`;
-  return `<div class="g2">${tab(d.bp.ativo,'Ativo')}${tab(d.bp.passivo,'Passivo e patrimônio líquido')}</div><div class="dre-nota">Valores em R$ mil · coluna Consolidado · comparação com ${rb||'o ano anterior'}.</div>`;
+    arr.map(x=>x.cab?`<tr class="cab"><td colspan="4">${escapeHtml(x.l)}</td></tr>`:`<tr class="${x.tot?dreClasse(x):''}"><td class="l${x.tot?'':' ind'}">${escapeHtml(x.l)}</td>${dreTd(x.v)}${dreTd(x.ant)}${dreVarTd(x.v,x.ant,1)}</tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="g2">${tab(d.bp.ativo,'Ativo')}${tab(d.bp.passivo,'Passivo e patrimônio líquido')}</div><div class="dre-nota">Valores em R$ mil · coluna Consolidado · comparação com ${rb||'o ano anterior'} (Var. = quanto a conta cresceu ou caiu).</div>`;
 }
 function dreTabDFC(d){
   const m={}; (d.dfcR12||[]).forEach(x=>{ if(!x.cab && !(x.l in m)) m[x.l]=x; });
   const tem12=(d.dfcR12||[]).length>0;
   const tr=(d.dfcCy||[]).map(x=>x.cab?`<tr class="cab"><td colspan="${tem12?3:2}">${escapeHtml(x.l)}</td></tr>`
-    :`<tr class="${dreClasse(x)}"><td class="l${(x.tot||DRE_FORTE.test(x.l))?'':' ind'}">${escapeHtml(x.l)}</td>${dreTd(x.v)}${tem12?dreTd((m[x.l]||{}).v):''}</tr>`).join('');
+    :(()=>{ const forte=x.tot||/^(recursos l[ií]quidos|fluxos? de caixa l[ií]quido)/i.test(x.l); return `<tr class="${forte?dreClasse(x):''}"><td class="l${forte?'':' ind'}">${escapeHtml(x.l)}</td>${dreTd(x.v)}${tem12?dreTd((m[x.l]||{}).v):''}</tr>`; })()).join('');
   return `<div class="tablewrap" style="max-height:none"><table class="dt dre"><thead><tr><th>Fluxo de caixa</th><th class="r">Acumulado do ano</th>${tem12?'<th class="r">Últimos 12 meses</th>':''}</tr></thead><tbody>${tr}</tbody></table></div><div class="dre-nota">Valores em R$ mil · coluna Consolidado · até ${rotuloYm(d.ref)}.</div>`;
 }
 function dreTabEvol(){
