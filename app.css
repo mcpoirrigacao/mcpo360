@@ -79,7 +79,8 @@ input[type=email],input[type=text],input[type=search],select{font:inherit;font-s
 .mod-op .nm{display:flex;flex-direction:column;min-width:0}
 .mod-op .req{font-size:11px;font-weight:500;color:var(--texto-suave,#5f6e62)}
 .mod-op select{padding:4px 6px;font-size:13px;flex:0 1 auto;max-width:55%;min-width:0}
-.tabela-box{overflow-x:auto}
+.tabela-box{overflow:auto;max-height:60vh}
+.tabela-box table.t thead th{position:sticky;top:0;background:#fff;z-index:2}
 table.t{width:100%;border-collapse:collapse;font-size:14px}
 table.t th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--suave);padding:9px 8px;border-bottom:2px solid var(--areia-esc);white-space:nowrap}
 table.t td{padding:9px 8px;border-bottom:1px solid var(--areia-esc);vertical-align:middle}

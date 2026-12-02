@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612021900';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612021910';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -366,7 +366,7 @@ function rota() {
 
 /* ---------------- Central de acessos ---------------- */
 let FORM = { email: '', mods: {}, editando: false };
-let FILTRO = '';
+let FILTRO = '', FILTRO_MOD = '';
 let PROGRESSO = '';
 
 /* ---------------- armazenamento: tamanho dos arquivos + backup mensal ----------------
@@ -478,7 +478,7 @@ function modOpcao(m, sub) {
 function renderCentral() {
   const el = $('tela-central');
   const us = ACESSOS ? Object.entries(ACESSOS.usuarios).sort((a, b) => a[0].localeCompare(b[0])) : [];
-  const vis = us.filter(([e]) => !FILTRO || e.includes(FILTRO.toLowerCase()));
+  const vis = us.filter(([e, u]) => (!FILTRO || e.includes(FILTRO.toLowerCase())) && (!FILTRO_MOD || ((u.modulos || {})[FILTRO_MOD.split(':')[0]] && (!FILTRO_MOD.includes(':') || u.modulos[FILTRO_MOD.split(':')[0]] === FILTRO_MOD.split(':')[1]))));
   const todos = [...MODULOS, CENTRAL];
   let h = `<div class="cab"><div><h1>Central de acessos</h1><p>Um cadastro por pessoa: marque os módulos e o nível. Ao salvar, o menu e as pastas do SharePoint de cada módulo são liberados ou retirados.</p></div>
     <div class="acoes"><button class="btn" id="c-importar" type="button">Importar listas dos apps</button><button class="btn" id="c-sync" type="button" ${us.length ? '' : 'disabled'}>Sincronizar pastas do SharePoint</button><button class="btn" id="c-csv" type="button" ${us.length ? '' : 'disabled'}>Exportar (CSV)</button></div></div>`;
@@ -496,7 +496,7 @@ function renderCentral() {
       <div class="acoes"><button class="btn" id="f-perfil-salvar" type="button">Salvar marcações como perfil</button>${FORM.editando ? '<button class="btn" id="f-cancelar" type="button">Cancelar</button>' : ''}<button class="btn primario" id="f-salvar" type="button">Salvar acesso</button></div></div></div>`;
   h += `<div class="secao"><h2>CRM Comercial · senha da planilha</h2><div class="cartao"><p class="nota" style="margin:0 0 10px">Fica guardada no SharePoint (pasta “${esc(CFG.pastaCrm)}”), com leitura só para quem tem o CRM Comercial liberado. O módulo usa essa senha para carregar a planilha sozinho.</p>
     <div class="form-linha"><label class="campo" style="flex:1 1 280px">Senha da planilha<input type="password" id="crm-senha" autocomplete="new-password" placeholder="${CRM_SENHA_OK ? '•••••••• (já cadastrada — digite para trocar)' : 'digite a senha da planilha'}"></label><button class="btn primario" id="crm-salvar" type="button">Salvar senha</button></div></div></div>`;
-  h += `<div class="secao"><div class="form-linha" style="justify-content:space-between"><h2>Quem tem acesso (${us.length})</h2><label class="campo" style="flex:0 1 280px"><span class="sr">Filtrar</span><input type="search" id="c-filtro" placeholder="Filtrar por e-mail" value="${esc(FILTRO)}"></label></div>
+  h += `<div class="secao"><div class="form-linha" style="justify-content:space-between"><h2>Quem tem acesso (${vis.length === us.length ? us.length : vis.length + ' de ' + us.length})</h2><div class="form-linha" style="flex:0 1 auto;gap:8px"><label class="campo" style="flex:0 1 240px"><span class="sr">Filtrar por módulo</span><select id="c-filtro-mod"><option value="">Todos os módulos</option>${todos.map(m => `<option value="${m.id}" ${FILTRO_MOD === m.id ? 'selected' : ''}>${esc(m.nome)}</option>${m.niveis.length > 1 ? m.niveis.map(n => `<option value="${m.id}:${n}" ${FILTRO_MOD === m.id + ':' + n ? 'selected' : ''}>&nbsp;&nbsp;↳ ${esc(rotulo(m, n))}</option>`).join('') : ''}`).join('')}</select></label><label class="campo" style="flex:0 1 260px"><span class="sr">Filtrar</span><input type="search" id="c-filtro" placeholder="Filtrar por e-mail" value="${esc(FILTRO)}"></label></div></div>
     <div class="cartao tabela-box"><table class="t"><thead><tr><th>E-mail</th>${todos.map(m => `<th title="${esc(m.nome)}">${esc(m.curto || m.nome)}</th>`).join('')}<th><span class="sr">Ações</span></th></tr></thead><tbody>
     ${vis.length ? vis.map(([e, u]) => `<tr><td><b>${esc(e)}</b></td>${todos.map(m => { const n = (u.modulos || {})[m.id]; return n ? `<td class="${n === 'admin' ? 'adm' : ''}">${esc(ROTULO[n] || n)}</td>` : '<td class="vazio">—</td>'; }).join('')}<td style="white-space:nowrap"><button class="btn pequeno" data-editar="${esc(e)}" type="button">editar</button> <button class="btn pequeno perigo" data-remover="${esc(e)}" type="button">remover</button></td></tr>`).join('') : `<tr><td colspan="${todos.length + 2}" class="vazio">Ninguém cadastrado.</td></tr>`}
     </tbody></table></div></div>`;
@@ -517,6 +517,7 @@ function renderCentral() {
   }
   if ($('f-cancelar')) $('f-cancelar').onclick = () => { FORM = { email: '', mods: {}, editando: false }; renderCentral(); };
   $('f-perfil-salvar').onclick = salvarPerfil;
+  $('c-filtro-mod').onchange = e => { FILTRO_MOD = e.target.value; renderCentral(); };
   $('c-filtro').oninput = e => { FILTRO = e.target.value.trim(); const pos = e.target.selectionStart; renderCentral(); const f = $('c-filtro'); f.focus(); f.setSelectionRange(pos, pos); };
   el.querySelectorAll('[data-editar]').forEach(b => b.onclick = () => { const e = b.dataset.editar; FORM = { email: e, mods: Object.assign({}, ACESSOS.usuarios[e].modulos), editando: true }; renderCentral(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   el.querySelectorAll('[data-remover]').forEach(b => b.onclick = () => removerPessoa(b.dataset.remover));
