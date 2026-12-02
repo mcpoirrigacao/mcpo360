@@ -2643,6 +2643,76 @@ function abrirCargo(id,draft){
 }
 
 /* ---------- acessos e regras ---------- */
+/* ---------- pasta "Avaliacoes" no SharePoint: segue a lista de acesso das avaliações ----------
+   Admin e avaliador → edição; leitura → só leitura. Quem sai da lista perde o acesso que o app deu.
+   O registro do que o app liberou fica em Avaliacoes/_mcpo_permissoes.json (o mesmo formato da Central). */
+const AVA_REG='_mcpo_permissoes.json';
+let AVA_PASTA={estado:'',herdada:null,falhas:[],quando:null,msg:''},_avaSyncFila=Promise.resolve();
+async function avaG(url,opt){const t=await getGraphToken();if(!t)throw new Error('sem login Microsoft');opt=opt||{};opt.headers=Object.assign({Authorization:'Bearer '+t},opt.headers||{});return fetch(url,opt);}
+async function avaPastaItem(){const u=await spDriveUrl(spPath(AVA_DIR));if(!u)throw new Error('site não encontrado');const r=await avaG(u);if(!r.ok)throw new Error('pasta '+AVA_DIR+' não encontrada ('+r.status+')');return r.json();}
+function avaQuer(){const q={},low=x=>String(x||'').trim().toLowerCase();ava.acesso.leitura.forEach(e=>q[low(e)]='read');ava.acesso.avaliadores.concat(ava.acesso.admins).forEach(e=>q[low(e)]='write');delete q[''];return q;}
+function avaPermDe(p,em){const ids=[p.grantedToV2,p.grantedTo,...(p.grantedToIdentitiesV2||[]),...(p.grantedToIdentities||[])].filter(Boolean);return ids.some(x=>{const u=x.user||x.siteUser||{};return [u.email,u.loginName,u.userPrincipalName].some(v=>v&&String(v).toLowerCase().includes(em));});}
+async function avaPerms(base){const r=await avaG(base+'/permissions');if(!r.ok)throw new Error('não foi possível ler as permissões da pasta ('+r.status+')');return (await r.json()).value||[];}
+async function avaConceder(base,email,papel){const r=await avaG(base+'/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipients:[{email}],requireSignIn:true,sendInvitation:false,roles:[papel==='read'?'read':'write']})});if(r.ok)return '';let m='';try{m=(await r.json()).error.message;}catch(e){}return r.status===403?'sem permissão para compartilhar a pasta':(m||'erro '+r.status);}
+async function avaRetirar(base,email){const em=email.toLowerCase();const ps=(await avaPerms(base)).filter(p=>!p.inheritedFrom&&!(p.roles||[]).includes('owner')&&avaPermDe(p,em));
+  for(const p of ps){const ids=[...(p.grantedToIdentitiesV2||[]),...(p.grantedToIdentities||[])];const d=(p.link&&ids.length>1)?await avaG(base+'/permissions/'+p.id+'/revokeGrants',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grantees:[{email}]})}):await avaG(base+'/permissions/'+p.id,{method:'DELETE'});if(!d.ok)return 'erro '+d.status;}return '';}
+function avaSyncPasta(o){_avaSyncFila=_avaSyncFila.then(()=>_avaSyncPasta(o||{})).catch(e=>{AVA_PASTA.estado='erro';AVA_PASTA.msg=e.message;avaPastaAtualizar();});return _avaSyncFila;}
+async function _avaSyncPasta({forcar}){
+  if(!msAccount||!avaIsAdmin())return;
+  AVA_PASTA.estado='sync';avaPastaAtualizar();
+  const it=await avaPastaItem(),base=`https://graph.microsoft.com/v1.0/drives/${it.parentReference.driveId}/items/${it.id}`,eu=emailAtual();
+  let reg={pastas:{}},etag=null;
+  try{const r=await avaG(base+':/'+AVA_REG);if(r.ok){const m=await r.json();etag=m.eTag;const c=await avaG(base+':/'+AVA_REG+':/content');if(c.ok){const d=await c.json();if(d&&d.pastas)reg=d;}}}catch(e){}
+  const tem=(reg.pastas.propria=reg.pastas.propria||{}),quer=avaQuer(),falhas=[];let mudou=false;
+  for(const [em,papel] of Object.entries(quer)){
+    if(em===eu){if(tem[em]!==papel){tem[em]=papel;mudou=true;}continue;}
+    if(!forcar&&tem[em]===papel)continue;
+    if(tem[em]&&tem[em]!==papel)await avaRetirar(base,em);
+    const e=await avaConceder(base,em,papel);if(e)falhas.push(em+': '+e);else{tem[em]=papel;mudou=true;}
+  }
+  for(const em of Object.keys(tem)){if(quer[em]||em===eu)continue;const e=await avaRetirar(base,em);if(e)falhas.push(em+': '+e);else{delete tem[em];mudou=true;}}
+  if(mudou){reg.atualizadoEm=new Date().toISOString();reg.atualizadoPor=eu;reg.origem='Treinamentos › Avaliações';
+    const h={'Content-Type':'application/json'};if(etag)h['If-Match']=etag;try{await avaG(base+':/'+AVA_REG+':/content',{method:'PUT',headers:h,body:JSON.stringify(reg,null,2)});}catch(e){}}
+  const perms=await avaPerms(base);
+  AVA_PASTA={estado:falhas.length?'erro':'ok',herdada:perms.some(p=>p.inheritedFrom),falhas,quando:new Date(),msg:'',webUrl:it.webUrl,base,
+    outros:perms.filter(p=>p.inheritedFrom).map(p=>{const g=p.grantedToV2||{};return (g.siteGroup||g.group||g.user||g.siteUser||{}).displayName||'';}).filter(Boolean)};
+  avaPastaAtualizar();
+}
+/* parar de herdar as permissões: precisa de um token do SharePoint (Graph não faz isso) */
+async function avaTornarExclusiva(){
+  if(!confirm('Tornar a pasta '+SP_PASTA+' › '+AVA_DIR+' exclusiva?\n\nEla deixa de herdar as permissões do site: Membros, Visitantes e os usuários do Treinamentos perdem o acesso a ela. Ficam os Proprietários do site e as pessoas da lista de acesso das avaliações.'))return;
+  AVA_PASTA.estado='sync';AVA_PASTA.msg='tornando exclusiva…';avaPastaAtualizar();
+  try{
+    const sc=['https://'+SP_HOSTNAME+'/AllSites.FullControl'];let tk;
+    try{tk=(await msalInstance.acquireTokenSilent({scopes:sc,account:msAccount})).accessToken;}catch(e){tk=(await msalInstance.acquireTokenPopup({scopes:sc,account:msAccount})).accessToken;}
+    const it=await avaPastaItem(),caminho=decodeURIComponent(new URL(it.webUrl).pathname).replace(/'/g,"''");
+    const r=await fetch(`https://${SP_HOSTNAME}${SP_SITE_PATH}/_api/web/GetFolderByServerRelativePath(decodedurl='${caminho}')/ListItemAllFields/breakroleinheritance(copyRoleAssignments=true,clearSubscopes=true)`,{method:'POST',headers:{Authorization:'Bearer '+tk,Accept:'application/json;odata=nometadata'}});
+    if(!r.ok)throw new Error('SharePoint recusou ('+r.status+')');
+    /* tira quem veio copiado da herança e não está na lista (fica quem é Proprietário) */
+    const base=`https://graph.microsoft.com/v1.0/drives/${it.parentReference.driveId}/items/${it.id}`,quer=avaQuer(),eu=emailAtual(),falhas=[];
+    for(const p of await avaPerms(base)){if((p.roles||[]).includes('owner'))continue;if(Object.keys(quer).some(em=>avaPermDe(p,em))||avaPermDe(p,eu))continue;const d=await avaG(base+'/permissions/'+p.id,{method:'DELETE'});if(!d.ok){const g=p.grantedToV2||{};falhas.push(((g.siteGroup||g.user||g.siteUser||{}).displayName||'?')+': erro '+d.status);}}
+    await _avaSyncPasta({forcar:true});
+    if(falhas.length){AVA_PASTA.falhas=AVA_PASTA.falhas.concat(falhas);AVA_PASTA.estado='erro';avaPastaAtualizar();}
+    toast('Pasta das avaliações agora é exclusiva.');
+  }catch(e){AVA_PASTA.estado='manual';AVA_PASTA.msg=e.message||String(e);avaPastaAtualizar();}
+}
+function avaPastaHtml(){
+  const P=AVA_PASTA,nome=esc(SP_PASTA)+' › '+esc(AVA_DIR);
+  let st;
+  if(P.estado==='sync')st=`<div class="note">⏳ Atualizando as permissões da pasta <b>${nome}</b>… ${esc(P.msg||'')}</div>`;
+  else if(!P.estado)st=`<div class="note">Conferindo a pasta <b>${nome}</b>…</div>`;
+  else{
+    st=P.estado==='erro'&&P.msg?`<div class="note" style="border-left-color:var(--vermelho)">⚠ ${esc(P.msg)}</div>`:'';
+    if(P.herdada===true)st+=`<div class="note" style="border-left-color:var(--amarelo)"><b>⚠ A pasta ${nome} ainda herda as permissões do site</b> — ${P.outros&&P.outros.length?esc(P.outros.length+' acesso(s) herdado(s), ex.: '+P.outros.slice(0,4).join(', ')):'Membros e Visitantes'} também abrem o arquivo das avaliações pelo SharePoint. <button class="btn primary tiny" id="avc-exclusiva" type="button">Tornar a pasta exclusiva</button></div>`;
+    else if(P.herdada===false)st+=`<div class="note" style="border-left-color:var(--ok)">🔒 A pasta <b>${nome}</b> é exclusiva: só os Proprietários do site e as pessoas desta lista abrem o arquivo.</div>`;
+    if(P.estado==='manual')st+=`<div class="note" style="border-left-color:var(--vermelho)">Não foi possível tornar a pasta exclusiva por aqui (${esc(P.msg)}). Faça no SharePoint: abra <b>${nome}</b>${P.webUrl?` (<a href="${esc(P.webUrl)}" target="_blank" rel="noopener">abrir ↗</a>)`:''} › ⋯ › Gerenciar acesso › Configurações avançadas › <b>Parar herança de permissões</b> e remova Membros e Visitantes. Depois clique em “Sincronizar pasta”.</div>`;
+    if(P.falhas&&P.falhas.length)st+=`<div class="note" style="border-left-color:var(--vermelho)">Não foi possível: ${esc(P.falhas.slice(0,8).join(' · '))}</div>`;
+  }
+  return `<div class="lbl-sec" style="margin-top:14px;">Pasta no SharePoint</div>${st}
+    <div class="note">A lista acima libera a pasta automaticamente: administrador e avaliador com edição, leitura só para ver. Quem sai da lista perde o acesso que o app deu.${P.quando?' Última conferência às '+P.quando.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.':''}
+    <button class="btn ghost tiny" id="avc-sync" type="button" style="margin-left:6px;">Sincronizar pasta</button></div>`;
+}
+function avaPastaAtualizar(){const el=$('avc-pasta');if(!el)return;el.innerHTML=avaPastaHtml();const b=$('avc-sync');if(b)b.onclick=()=>avaSyncPasta({forcar:true});const x=$('avc-exclusiva');if(x)x.onclick=avaTornarExclusiva;}
 function renderAvaConfig(){
   const root=$('avacfg-root');if(!root)return;
   if(!avaIsAdmin()){root.innerHTML='<div class="card"><p class="muted">Somente administradores das avaliações.</p></div>';return;}
@@ -2658,7 +2728,7 @@ function renderAvaConfig(){
         <button class="btn primary small" id="avc-add" type="button">+ Adicionar</button>
       </div>
       <div class="note"><b>Administrador:</b> tudo, inclusive catálogo, acessos e reabrir avaliações. <b>Avaliador:</b> cria e preenche as próprias avaliações. <b>Leitura:</b> vê as avaliações concluídas e o PDF.</div>
-      <div class="note"><b>Importante:</b> para o sigilo valer de verdade, a pasta <b>${esc(SP_PASTA)} › ${esc(AVA_DIR)}</b> no SharePoint precisa ter permissão exclusiva (parar de herdar permissões e liberar só para as pessoas desta lista). Quem não lê a pasta não vê o módulo.</div>
+      <div id="avc-pasta">${avaPastaHtml()}</div>
     </div>
     <div class="card"><h3>Regras do parecer <span class="h3-side">notas de 1 a 10</span></h3>
       ${(()=>{const inp=(k,step)=>`<input type="number" id="avf-${k}" value="${esc(f[k])}"${step?' step="'+step+'"':''} min="0" max="10" aria-label="${k}">`;
@@ -2683,8 +2753,9 @@ function renderAvaConfig(){
       <div class="note">Abaixo da média de "Necessita capacitação", o parecer é "Não atende neste momento". Requisito não atendido ou conhecimento que não atende limitam o parecer a "Necessita capacitação". Treinamento obrigatório pendente ou conhecimento parcial limitam a "Apto com plano". Nota 10 também pede evidência.</div>
       <button class="btn primary small" id="avf-salvar" type="button">Salvar regras</button>
     </div>`;
-  root.querySelectorAll('[data-rem]').forEach(b=>b.onclick=()=>{const [g,em]=b.dataset.rem.split('|');if(g==='admins'&&ava.acesso.admins.length<=1){toast('É preciso manter pelo menos um administrador.');return;}if(em===emailAtual()&&g==='admins'&&!confirm('Remover o seu próprio acesso de administrador? Você deixa de ver esta tela.'))return;ava.acesso[g]=ava.acesso[g].filter(x=>x!==em);avaMeta('acesso');renderAvaConfig();toast('Acesso removido.');});
-  $('avc-add').onclick=()=>{const em=$('avc-email').value.trim().toLowerCase(),g=$('avc-papel').value;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('Informe um e-mail válido.');return;}if(g!=='admins'&&ava.acesso.admins.includes(em)&&ava.acesso.admins.length<=1){toast('Este é o único administrador. Adicione outro antes de mudar o papel dele.');return;}['admins','avaliadores','leitura'].forEach(k=>ava.acesso[k]=ava.acesso[k].filter(x=>x!==em));ava.acesso[g].push(em);avaMeta('acesso');renderAvaConfig();toast('Acesso liberado.');};
+  root.querySelectorAll('[data-rem]').forEach(b=>b.onclick=()=>{const [g,em]=b.dataset.rem.split('|');if(g==='admins'&&ava.acesso.admins.length<=1){toast('É preciso manter pelo menos um administrador.');return;}if(em===emailAtual()&&g==='admins'&&!confirm('Remover o seu próprio acesso de administrador? Você deixa de ver esta tela.'))return;ava.acesso[g]=ava.acesso[g].filter(x=>x!==em);avaMeta('acesso');renderAvaConfig();toast('Acesso removido. Atualizando a pasta…');avaSyncPasta({});});
+  $('avc-add').onclick=()=>{const em=$('avc-email').value.trim().toLowerCase(),g=$('avc-papel').value;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('Informe um e-mail válido.');return;}if(g!=='admins'&&ava.acesso.admins.includes(em)&&ava.acesso.admins.length<=1){toast('Este é o único administrador. Adicione outro antes de mudar o papel dele.');return;}['admins','avaliadores','leitura'].forEach(k=>ava.acesso[k]=ava.acesso[k].filter(x=>x!==em));ava.acesso[g].push(em);avaMeta('acesso');renderAvaConfig();toast('Acesso liberado. Atualizando a pasta…');avaSyncPasta({});};
+  avaPastaAtualizar();if(!AVA_PASTA.estado)avaSyncPasta({});
   $('avf-salvar').onclick=()=>{const nf={};['apto','itemApto','plano','itemPlano','capac','evid','clsVerde','clsAmarelo'].forEach(k=>nf[k]=n($('avf-'+k).value));if(!(nf.clsVerde>nf.clsAmarelo)){toast('A nota do verde precisa ser maior que a do amarelo.');return;}if(!(nf.apto>=nf.plano&&nf.plano>=nf.capac)){toast('As médias precisam ficar em ordem: apto ≥ plano ≥ capacitação.');return;}if(nf.itemApto<nf.itemPlano){toast('A nota mínima do apto não pode ser menor que a do apto com plano.');return;}ava.config.faixas=nf;avaMeta('config');toast('Regras salvas.');};
 }
 
