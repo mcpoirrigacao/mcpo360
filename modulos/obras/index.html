@@ -1299,6 +1299,7 @@ function renderAgenda(){
       const fim=new Date(x.fim.getFullYear(),x.fim.getMonth(),x.fim.getDate());
       return dataAtual>=ini&&dataAtual<=fim;
     });
+    { const o=ordenarAgendaDia(doDia,dataAtual); doDia.length=0; doDia.push(...o); }
     const limite=4;
     const chips=doDia.slice(0,limite).map(x=>{
       const label=(x.cliente?x.cliente.nome:'?')+' — '+x.obra.nome;
@@ -1438,6 +1439,11 @@ document.getElementById('btn-exportar-disponibilidade').addEventListener('click'
     btn.textContent=textoOriginal;btn.disabled=false;
   }
 });
+/* ordem da agenda: em andamento primeiro, depois as demais, pausadas por último; em cada grupo, da obra mais nova (início mais recente) para a mais antiga */
+function ordenarAgendaDia(lista,dataAtual){
+  const grupo=x=>{ if(diaEmPausa(x.obra,dataAtual)) return 2; const st=String(statusEfetivo(x.obra)||''); if(/pausad/i.test(st)) return 2; return /andamento/i.test(st)?0:1; };
+  return lista.slice().sort((a,b)=>grupo(a)-grupo(b) || (b.inicio-a.inicio) || String(a.obra.nome||'').localeCompare(String(b.obra.nome||'')));
+}
 function abrirDiaAgenda(dia){
   const dataAtual=new Date(agendaAno,agendaMes,dia);
   const itensObra=obrasNoIntervalo();
@@ -1446,6 +1452,7 @@ function abrirDiaAgenda(dia){
     const fim=new Date(x.fim.getFullYear(),x.fim.getMonth(),x.fim.getDate());
     return dataAtual>=ini&&dataAtual<=fim;
   });
+  const doDiaOrd=ordenarAgendaDia(doDia,dataAtual); doDia.length=0; doDia.push(...doDiaOrd);
   const nomesMesExt=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
   document.getElementById('titulo-dia-agenda').textContent=`${dia} de ${nomesMesExt[agendaMes]} de ${agendaAno}`;
   const admin=souAdmin();
