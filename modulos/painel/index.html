@@ -221,19 +221,20 @@ table.dre tr.final td{font-weight:700;background:var(--areia-escura);color:var(-
 table.dre td.vn{color:var(--erro);} table.dre td.vp{color:var(--verde);}
 /* DRE — opção A: colunas agrupadas */
 table.dre.grp th{position:static;}
+table.dre.grp td,table.dre.grp th{padding:6px 5px;} table.dre.grp td.l{min-width:170px;} table.dre.grp td.ind{padding-left:16px;} table.dre.grp .pill{min-width:50px;padding:2px 5px;} table.dre.grp tr.h th{white-space:normal;}
 table.dre.grp td.num{font-family:var(--fonte-corpo);font-variant-numeric:tabular-nums;font-size:.8rem;}
 table.dre.grp tr.g th{background:var(--azul-escuro);color:#fff;text-align:center;font-size:.66rem;letter-spacing:1.2px;padding:8px;border-left:2px solid #fff;}
 table.dre.grp tr.g th:first-child{border-left:0;}
 table.dre.grp tr.h th{background:#e7f2e8;color:var(--azul-escuro);border-bottom:2px solid var(--azul);font-size:.64rem;}
-table.dre.grp td:nth-child(2),table.dre.grp td:nth-child(6),table.dre.grp td:nth-child(10),table.dre.grp tr.h th:nth-child(2),table.dre.grp tr.h th:nth-child(6),table.dre.grp tr.h th:nth-child(10){border-left:2px solid var(--azul-claro);}
-table.dre.grp tr:not(.final) td:nth-child(n+6):nth-child(-n+9){background-color:rgba(10,117,23,.035);}
-table.dre.grp tr.forte td:nth-child(n+6):nth-child(-n+9){background-color:#f5f4ea;}
-table.dre.grp td:nth-child(3),table.dre.grp td:nth-child(7){color:#8a968c;font-size:.72rem;}
-table.dre.grp td:nth-child(4):not(.vn),table.dre.grp td:nth-child(8):not(.vn),table.dre.grp td:nth-child(11):not(.vn){color:#7b877d;}
-table.dre.grp td:nth-child(4).vn,table.dre.grp td:nth-child(8).vn,table.dre.grp td:nth-child(11).vn{color:#b5726c;}
+table.dre.grp td:nth-child(2),table.dre.grp td:nth-child(7),table.dre.grp td:nth-child(12),table.dre.grp tr.h th:nth-child(2),table.dre.grp tr.h th:nth-child(7),table.dre.grp tr.h th:nth-child(12){border-left:2px solid var(--azul-claro);}
+table.dre.grp tr:not(.final) td:nth-child(n+7):nth-child(-n+11){background-color:rgba(10,117,23,.035);}
+table.dre.grp tr.forte td:nth-child(n+7):nth-child(-n+11){background-color:#f5f4ea;}
+table.dre.grp td:nth-child(3),table.dre.grp td:nth-child(5),table.dre.grp td:nth-child(8),table.dre.grp td:nth-child(10){color:#8a968c;font-size:.72rem;}
+table.dre.grp td:nth-child(4):not(.vn),table.dre.grp td:nth-child(9):not(.vn),table.dre.grp td:nth-child(13):not(.vn){color:#7b877d;}
+table.dre.grp td:nth-child(4).vn,table.dre.grp td:nth-child(9).vn,table.dre.grp td:nth-child(13).vn{color:#b5726c;}
 table.dre.grp tr.final td{background:var(--azul-escuro);color:#fff;border-top:0;}
 table.dre.grp tr.final td.vn{color:#ffd0c8;} table.dre.grp tr.final td:nth-child(n+3){color:#d7ecd9;}
-table.dre.grp tr.final td:nth-child(2),table.dre.grp tr.final td:nth-child(6),table.dre.grp tr.final td:nth-child(10){color:#fff;}
+table.dre.grp tr.final td:nth-child(2),table.dre.grp tr.final td:nth-child(7),table.dre.grp tr.final td:nth-child(12){color:#fff;}
 .pill{display:inline-block;min-width:58px;padding:2px 7px;border-radius:10px;font-size:.7rem;font-weight:700;text-align:right;background:#f0efe9;color:var(--texto-suave);}
 .pill.vp{background:#e3f4e5;color:#2e7d32;} .pill.vn{background:#fbe6e4;color:var(--erro);}
 table.dre.grp tr.final .pill{background:rgba(255,255,255,.92);}
@@ -1203,7 +1204,7 @@ CARREGADORES.dre = async ()=>{
 const DRE_F={ ref:'', sub:'dre' };
 const DRE_RX={ rb:/^receita operacional bruta/i, rl:/^receita operacional l[ií]quida/i, lb:/^lucro bruto/i, eb:/^e\s*b\s*i\s*t\s*d\s*a/i,
   ro:/^resultado operacional/i, res:/^resultado do exerc/i, caixa:/^caixa/i, pl:/^total patrim/i, ativo:/^total do ativo/i };
-const DRE_FORTE=/^(receita operacional|lucro bruto|e\s*b\s*i\s*t\s*d\s*a|resultado|recursos l[ií]quidos|fluxos? de caixa l[ií]quido|total)/i;
+const DRE_FORTE=/^(despesas operacionais|receitas \(despesas\) n[ãa]o operacionais|receita operacional|lucro bruto|e\s*b\s*i\s*t\s*d\s*a|resultado|recursos l[ií]quidos|fluxos? de caixa l[ií]quido|total)/i;
 const DRE_FILHO=/^(\(-\)|despesas (comerciais|administrativas|com deprecia)|outras receitas|resultado de equival|receitas financeiras|despesas financeiras|imposto de renda)/i;
 function dreLinha(arr, rx){ return (arr||[]).find(x=>!x.cab && rx.test(x.l)) || null; }
 function dreRot(l){ return /^e\s*b\s*i\s*t\s*d\s*a$/i.test(l)?'EBITDA':l; }
@@ -1231,21 +1232,27 @@ function dreSel(){
 }
 function dreClasse(x){ return x.cab?'cab':/^(resultado do exerc|total do (ativo|passivo)|fluxos? de caixa l[ií]quido)/i.test(x.l)?'final':DRE_FILHO.test(x.l)?'':DRE_FORTE.test(x.l)?'forte':''; }
 function dreTabDRE(d){
-  const rl=dreLinha(d.dre, DRE_RX.rl), base=rl&&rl.acum, baseM=rl&&rl.mes;
+  /* mesma ordem da planilha: Acumulado do ano → Mês → 12 meses; AV% também no ano anterior */
+  const rl=dreLinha(d.dre, DRE_RX.rl), bA=rl&&rl.acum, bAa=rl&&rl.acumAnt, bM=rl&&rl.mes, bMa=rl&&rl.mesAnt;
+  const av=(v,b)=>drePct(b&&v!=null?v/b:null);
   const r12={}; (d.r12||[]).forEach(x=>{ if(!x.cab && !(x.l in r12)) r12[x.l]=x; });
   const tem12=(d.r12||[]).length>0;
-  const R=rotuloYm, ref=d.ref, refA=dreYmMais(ref,-12), jan=ref.slice(0,4)+'-01', janA=refA.slice(0,4)+'-01';
+  const R=rotuloYm, ref=d.ref, refA=dreYmMais(ref,-12), jan=ref.slice(0,4)+'-01';
   const per=(a,b)=>a===b?R(b):R(a).split('/')[0]+'–'+R(b);
   const ano=ref.slice(0,4), anoA=refA.slice(0,4), mesNome=MESES_LONGO[+ref.slice(5)-1];
-  const th=`<tr class="g"><th></th><th colspan="4">${mesNome.toUpperCase()}</th><th colspan="4">ACUMULADO ${per(jan,ref).split('/')[0].toUpperCase()}</th>${tem12?'<th colspan="3">ÚLTIMOS 12 MESES</th>':''}</tr>`+
-    `<tr class="h"><th>Conta</th><th class="r">${ano}</th><th class="r">AV%</th><th class="r">${anoA}</th><th class="r">Var.</th><th class="r">${ano}</th><th class="r">AV%</th><th class="r">${anoA}</th><th class="r">Var.</th>${tem12?`<th class="r">${R(dreYmMais(ref,-11))}–${R(ref)}</th><th class="r">${R(dreYmMais(refA,-11))}–${R(refA)}</th><th class="r">Var.</th>`:''}</tr>`;
+  const bloco=`<th class="r">${ano}</th><th class="r">AV%</th><th class="r">${anoA}</th><th class="r">AV%</th><th class="r">Var.</th>`;
+  const th=`<tr class="g"><th></th><th colspan="5">ACUMULADO ${per(jan,ref).split('/')[0].toUpperCase()}</th><th colspan="5">${mesNome.toUpperCase()}</th>${tem12?'<th colspan="3">ÚLTIMOS 12 MESES</th>':''}</tr>`+
+    `<tr class="h"><th>Conta</th>${bloco}${bloco}${tem12?`<th class="r">${R(dreYmMais(ref,-11))}–${R(ref)}</th><th class="r">${R(dreYmMais(refA,-11))}–${R(refA)}</th><th class="r">Var.</th>`:''}</tr>`;
   const tr=d.dre.map(x=>{
-    if(x.cab) return `<tr class="cab"><td colspan="${tem12?12:9}">${escapeHtml(dreRot(x.l))}</td></tr>`;
+    if(x.cab) return `<tr class="cab"><td colspan="${tem12?14:11}">${escapeHtml(dreRot(x.l))}</td></tr>`;
     const q=r12[x.l]||{};
-    return `<tr class="${dreClasse(x)}"><td class="l${DRE_FILHO.test(x.l)?' ind':''}">${escapeHtml(dreRot(x.l))}</td>${dreTd(x.mes)}${drePct(baseM?x.mes/baseM:null)}${dreTd(x.mesAnt)}${dreVarTd(x.mes,x.mesAnt,0,1)}${dreTd(x.acum)}${drePct(base?x.acum/base:null)}${dreTd(x.acumAnt)}${dreVarTd(x.acum,x.acumAnt,0,1)}${tem12?dreTd(q.v)+dreTd(q.ant)+dreVarTd(q.v,q.ant,0,1):''}</tr>`;
+    return `<tr class="${dreClasse(x)}"><td class="l${DRE_FILHO.test(x.l)?' ind':''}">${escapeHtml(dreRot(x.l))}</td>`+
+      `${dreTd(x.acum)}${av(x.acum,bA)}${dreTd(x.acumAnt)}${av(x.acumAnt,bAa)}${dreVarTd(x.acum,x.acumAnt,0,1)}`+
+      `${dreTd(x.mes)}${av(x.mes,bM)}${dreTd(x.mesAnt)}${av(x.mesAnt,bMa)}${dreVarTd(x.mes,x.mesAnt,0,1)}`+
+      `${tem12?dreTd(q.v)+dreTd(q.ant)+dreVarTd(q.v,q.ant,0,1):''}</tr>`;
   }).join('');
   return `<div class="tablewrap" style="max-height:none"><table class="dt dre grp"><thead>${th}</thead><tbody>${tr}</tbody></table></div>
-    <div class="dre-nota">Valores em R$ mil · coluna Consolidado · AV% = participação sobre a receita operacional líquida · Var. = quanto a conta cresceu ou caiu contra o mesmo período do ano anterior (verde melhora o resultado, vermelho piora; n/s = mudou de sinal).</div>`;
+    <div class="dre-nota">Valores em R$ mil · coluna Consolidado · AV% = participação sobre a receita operacional líquida do mesmo período · Var. = quanto a conta cresceu ou caiu contra o mesmo período do ano anterior (verde melhora o resultado, vermelho piora; n/s = mudou de sinal).</div>`;
 }
 function dreTabBP(d){
   const ra=rotuloYm(d.ref), rb=rotuloYm(d.refAnt);
