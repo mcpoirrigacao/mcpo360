@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612021720';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612021730';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -487,7 +487,7 @@ function renderCentral() {
   const perfis = (ACESSOS && ACESSOS.perfis) || [];
   h += `<div class="cartao"><h2 style="font-size:21px">${FORM.editando ? 'Editar acesso' : 'Adicionar pessoa'}</h2>
     <div class="form-linha" style="margin-top:12px">
-      <label class="campo" style="flex:2 1 320px">E-mail<input type="email" id="f-email" placeholder="nome.sobrenome@mcpoirrigacao.com.br" value="${esc(FORM.email)}" ${FORM.editando ? 'readonly' : ''}></label>
+      <label class="campo" style="flex:2 1 320px">E-mail ${FORM.editando ? '' : '<span class="nota">— digite para buscar um cadastrado ou um e-mail novo</span>'}<input type="text" inputmode="email" autocomplete="off" id="f-email" list="f-emails" placeholder="buscar ou digitar: nome.sobrenome@mcpoirrigacao.com.br" value="${esc(FORM.email)}" ${FORM.editando ? 'readonly' : ''}><datalist id="f-emails">${us.map(([e, u]) => `<option value="${esc(e)}">${esc(resumo(u.modulos || {}))}</option>`).join('')}</datalist></label>
       <label class="campo">Aplicar perfil<select id="f-perfil"><option value="">—</option>${perfis.map((p, i) => `<option value="${i}">${esc(p.nome)}</option>`).join('')}</select></label>
       <label class="campo">Copiar acessos de<select id="f-copiar"><option value="">—</option>${us.map(([e]) => `<option value="${esc(e)}">${esc(e)}</option>`).join('')}</select></label>
     </div>
@@ -510,6 +510,11 @@ function renderCentral() {
   $('f-perfil').onchange = e => { const p = perfis[+e.target.value]; if (p) { FORM.email = $('f-email').value; FORM.mods = Object.assign({}, p.modulos); ajustarDependencias(FORM.mods); renderCentral(); } };
   $('f-copiar').onchange = e => { const u = ACESSOS && ACESSOS.usuarios[e.target.value]; if (u) { FORM.email = $('f-email').value; FORM.mods = Object.assign({}, u.modulos); ajustarDependencias(FORM.mods); renderCentral(); } };
   $('f-salvar').onclick = salvarForm;
+  /* busca livre: ao escolher (ou digitar por inteiro) um e-mail já cadastrado, abre o cadastro para editar */
+  if (!FORM.editando) {
+    const abrirSeCadastrado = () => { const e = $('f-email').value.trim().toLowerCase(); if (ACESSOS && ACESSOS.usuarios[e]) { FORM = { email: e, mods: Object.assign({}, ACESSOS.usuarios[e].modulos), editando: true }; renderCentral(); toast('Editando ' + e + '.'); } };
+    $('f-email').addEventListener('input', abrirSeCadastrado); $('f-email').addEventListener('change', abrirSeCadastrado);
+  }
   if ($('f-cancelar')) $('f-cancelar').onclick = () => { FORM = { email: '', mods: {}, editando: false }; renderCentral(); };
   $('f-perfil-salvar').onclick = salvarPerfil;
   $('c-filtro').oninput = e => { FILTRO = e.target.value.trim(); const pos = e.target.selectionStart; renderCentral(); const f = $('c-filtro'); f.focus(); f.setSelectionRange(pos, pos); };
