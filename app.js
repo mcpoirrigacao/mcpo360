@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612021710';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612021720';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -469,6 +469,12 @@ function htmlArmazenamento() {
   return h + `</div></div>`;
 }
 
+/* um módulo na Central; "sub" = submódulo que fica dentro de outro (ex.: DRE dentro do Painel 360) */
+function modOpcao(m, sub) {
+  const v = FORM.mods[m.id] || ''; const bloq = m.requer && !FORM.mods[m.requer];
+  const nome = sub ? (m.curto || m.nome) : m.nome;
+  return `<div class="mod-op ${v ? 'on' : ''}${sub ? ' sub' : ''}${bloq ? ' bloq' : ''}" ${bloq ? `title="Libere primeiro o ${esc(MOD[m.requer].nome)}"` : ''}><label><input type="checkbox" data-mod="${m.id}" ${v ? 'checked' : ''} ${bloq ? 'disabled' : ''}><span class="nm">${sub ? '↳ ' : ''}${esc(nome)}${sub ? `<span class="req">${bloq ? 'libere o ' + esc(MOD[m.requer].nome) + ' para marcar' : 'aba dentro do ' + esc(MOD[m.requer].nome)}</span>` : ''}</span></label><select data-niv="${m.id}" aria-label="Nível em ${esc(m.nome)}" ${v ? '' : 'disabled'}>${m.niveis.map(n => `<option value="${n}" ${v === n ? 'selected' : ''}>${esc(rotulo(m, n))}</option>`).join('')}</select></div>`;
+}
 function renderCentral() {
   const el = $('tela-central');
   const us = ACESSOS ? Object.entries(ACESSOS.usuarios).sort((a, b) => a[0].localeCompare(b[0])) : [];
@@ -485,7 +491,7 @@ function renderCentral() {
       <label class="campo">Aplicar perfil<select id="f-perfil"><option value="">—</option>${perfis.map((p, i) => `<option value="${i}">${esc(p.nome)}</option>`).join('')}</select></label>
       <label class="campo">Copiar acessos de<select id="f-copiar"><option value="">—</option>${us.map(([e]) => `<option value="${esc(e)}">${esc(e)}</option>`).join('')}</select></label>
     </div>
-    <div class="mods">${todos.map(m => { const v = FORM.mods[m.id] || ''; const bloq = m.requer && !FORM.mods[m.requer]; return `<div class="mod-op ${v ? 'on' : ''}${bloq ? ' bloq' : ''}" ${bloq ? `title="Libere primeiro o ${esc(MOD[m.requer].nome)}"` : ''}><label><input type="checkbox" data-mod="${m.id}" ${v ? 'checked' : ''} ${bloq ? 'disabled' : ''}><span class="nm">${esc(m.nome)}${bloq ? `<span class="req">precisa do ${esc(MOD[m.requer].nome)}</span>` : ''}</span></label><select data-niv="${m.id}" aria-label="Nível em ${esc(m.nome)}" ${v ? '' : 'disabled'}>${m.niveis.map(n => `<option value="${n}" ${v === n ? 'selected' : ''}>${esc(rotulo(m, n))}</option>`).join('')}</select></div>`; }).join('')}</div>
+    <div class="mods">${todos.filter(m => !m.requer).map(m => { const subs = MODULOS.filter(c => c.requer === m.id); const op = modOpcao(m); return subs.length ? `<div class="mod-grupo ${FORM.mods[m.id] ? 'on' : ''}">${op}${subs.map(c => modOpcao(c, true)).join('')}</div>` : op; }).join('')}</div>
     <div class="form-linha" style="margin-top:14px;justify-content:space-between"><span class="nota">FollowUP “Equipe”: o que a pessoa preenche ou vê continua definido nas equipes dentro do FollowUP.</span>
       <div class="acoes"><button class="btn" id="f-perfil-salvar" type="button">Salvar marcações como perfil</button>${FORM.editando ? '<button class="btn" id="f-cancelar" type="button">Cancelar</button>' : ''}<button class="btn primario" id="f-salvar" type="button">Salvar acesso</button></div></div></div>`;
   h += `<div class="secao"><h2>CRM Comercial · senha da planilha</h2><div class="cartao"><p class="nota" style="margin:0 0 10px">Fica guardada no SharePoint (pasta “${esc(CFG.pastaCrm)}”), com leitura só para quem tem o CRM Comercial liberado. O módulo usa essa senha para carregar a planilha sozinho.</p>

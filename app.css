@@ -69,6 +69,11 @@ input[type=email],input[type=text],input[type=search],select{font:inherit;font-s
 .mod-op.on{border-color:var(--verde-claro);background:#f2f8f1}
 .mod-op label{display:flex;align-items:center;gap:8px;font-weight:600;flex:1 1 auto;min-width:0}
 .mod-op input[type=checkbox]{width:18px;height:18px;accent-color:var(--verde)}
+.mod-grupo{display:flex;flex-direction:column;gap:6px;border:1px solid var(--borda);border-radius:10px;padding:6px}
+.mod-grupo.on{border-color:var(--verde-claro)}
+.mod-grupo>.mod-op{border-radius:8px}
+.mod-grupo>.mod-op:not(.sub){border:0;padding:4px 6px}
+.mod-op.sub{margin-left:22px;border-style:dashed}
 .mod-op.bloq{opacity:.55;background:#f6f4ef}
 .mod-op.bloq label{cursor:not-allowed}
 .mod-op .nm{display:flex;flex-direction:column;min-width:0}
