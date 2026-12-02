@@ -219,8 +219,24 @@ table.dre tr.cab td{background:#f3f1ea;font-weight:700;color:var(--azul-escuro);
 table.dre tr.forte td{font-weight:700;background:#fbf7ef;}
 table.dre tr.final td{font-weight:700;background:var(--areia-escura);color:var(--azul-escuro);border-top:2px solid var(--azul-escuro);}
 table.dre td.vn{color:var(--erro);} table.dre td.vp{color:var(--verde);}
-table.dre.grp td:nth-child(2),table.dre.grp td:nth-child(6),table.dre.grp td:nth-child(10){border-left:1.5px solid var(--azul-claro);}
-table.dre.grp th:nth-child(2),table.dre.grp th:nth-child(6),table.dre.grp th:nth-child(10){border-left:1.5px solid #7fc48b;}
+/* DRE — opção A: colunas agrupadas */
+table.dre.grp th{position:static;}
+table.dre.grp td.num{font-family:var(--fonte-corpo);font-variant-numeric:tabular-nums;font-size:.8rem;}
+table.dre.grp tr.g th{background:var(--azul-escuro);color:#fff;text-align:center;font-size:.66rem;letter-spacing:1.2px;padding:8px;border-left:2px solid #fff;}
+table.dre.grp tr.g th:first-child{border-left:0;}
+table.dre.grp tr.h th{background:#e7f2e8;color:var(--azul-escuro);border-bottom:2px solid var(--azul);font-size:.64rem;}
+table.dre.grp td:nth-child(2),table.dre.grp td:nth-child(6),table.dre.grp td:nth-child(10),table.dre.grp tr.h th:nth-child(2),table.dre.grp tr.h th:nth-child(6),table.dre.grp tr.h th:nth-child(10){border-left:2px solid var(--azul-claro);}
+table.dre.grp tr:not(.final) td:nth-child(n+6):nth-child(-n+9){background-color:rgba(10,117,23,.035);}
+table.dre.grp tr.forte td:nth-child(n+6):nth-child(-n+9){background-color:#f5f4ea;}
+table.dre.grp td:nth-child(3),table.dre.grp td:nth-child(7){color:#8a968c;font-size:.72rem;}
+table.dre.grp td:nth-child(4):not(.vn),table.dre.grp td:nth-child(8):not(.vn),table.dre.grp td:nth-child(11):not(.vn){color:#7b877d;}
+table.dre.grp td:nth-child(4).vn,table.dre.grp td:nth-child(8).vn,table.dre.grp td:nth-child(11).vn{color:#b5726c;}
+table.dre.grp tr.final td{background:var(--azul-escuro);color:#fff;border-top:0;}
+table.dre.grp tr.final td.vn{color:#ffd0c8;} table.dre.grp tr.final td:nth-child(n+3){color:#d7ecd9;}
+table.dre.grp tr.final td:nth-child(2),table.dre.grp tr.final td:nth-child(6),table.dre.grp tr.final td:nth-child(10){color:#fff;}
+.pill{display:inline-block;min-width:58px;padding:2px 7px;border-radius:10px;font-size:.7rem;font-weight:700;text-align:right;background:#f0efe9;color:var(--texto-suave);}
+.pill.vp{background:#e3f4e5;color:#2e7d32;} .pill.vn{background:#fbe6e4;color:var(--erro);}
+table.dre.grp tr.final .pill{background:rgba(255,255,255,.92);}
 table.dre:not(.grp) td:nth-child(2),table.dre:not(.grp) td:nth-child(n+3):not([colspan]){border-left:1px solid #b7dcbd;}
 table.dre:not(.grp) th:nth-child(n+2){border-left:1px solid #7fc48b;}
 .dre-nota{font-size:.7rem;color:var(--texto-suave);margin-top:8px;}
@@ -1195,7 +1211,8 @@ function dreN(v){ if(v==null||!isFinite(v)) return '—'; const r=Math.round(v);
 /* variação horizontal: a/b − 1 (quanto a conta cresceu ou caiu). Base quase zero → "—"; troca de sinal → "n/s" (não significativo).
    A cor mostra o efeito no resultado: verde se o valor ficou maior (mais receita ou menos despesa), vermelho se ficou menor. */
 function dreVar(a,b){ if(a==null||b==null||Math.abs(b)<0.5) return null; if(a!==0 && (a<0)!==(b<0)) return NaN; return a/b-1; }
-function dreVarTd(a,b,neutro){
+function dreVarTd(a,b,neutro,pill){
+  if(pill){ const t=dreVarTd(a,b,neutro), m=t.match(/^<td class="num ?([^"]*)"([^>]*)>(.*)<\/td>$/); return m?`<td class="num"${m[2]}><span class="pill ${m[1]}">${m[3]}</span></td>`:t; }
   const v=dreVar(a,b);
   if(v==null) return '<td class="num">—</td>';
   if(isNaN(v)) return `<td class="num ${neutro?'':a>b?'vp':'vn'}" title="mudou de sinal: variação não significativa">n/s</td>`;
@@ -1219,11 +1236,13 @@ function dreTabDRE(d){
   const tem12=(d.r12||[]).length>0;
   const R=rotuloYm, ref=d.ref, refA=dreYmMais(ref,-12), jan=ref.slice(0,4)+'-01', janA=refA.slice(0,4)+'-01';
   const per=(a,b)=>a===b?R(b):R(a).split('/')[0]+'–'+R(b);
-  const th=`<tr><th>Conta</th><th class="r">${R(ref)}</th><th class="r">AV%</th><th class="r">${R(refA)}</th><th class="r">Var.</th><th class="r">${per(jan,ref)}</th><th class="r">AV%</th><th class="r">${per(janA,refA)}</th><th class="r">Var.</th>${tem12?`<th class="r">${R(dreYmMais(ref,-11))}–${R(ref)}</th><th class="r">${R(dreYmMais(refA,-11))}–${R(refA)}</th><th class="r">Var.</th>`:''}</tr>`;
+  const ano=ref.slice(0,4), anoA=refA.slice(0,4), mesNome=MESES_LONGO[+ref.slice(5)-1];
+  const th=`<tr class="g"><th></th><th colspan="4">${mesNome.toUpperCase()}</th><th colspan="4">ACUMULADO ${per(jan,ref).split('/')[0].toUpperCase()}</th>${tem12?'<th colspan="3">ÚLTIMOS 12 MESES</th>':''}</tr>`+
+    `<tr class="h"><th>Conta</th><th class="r">${ano}</th><th class="r">AV%</th><th class="r">${anoA}</th><th class="r">Var.</th><th class="r">${ano}</th><th class="r">AV%</th><th class="r">${anoA}</th><th class="r">Var.</th>${tem12?`<th class="r">${R(dreYmMais(ref,-11))}–${R(ref)}</th><th class="r">${R(dreYmMais(refA,-11))}–${R(refA)}</th><th class="r">Var.</th>`:''}</tr>`;
   const tr=d.dre.map(x=>{
     if(x.cab) return `<tr class="cab"><td colspan="${tem12?12:9}">${escapeHtml(dreRot(x.l))}</td></tr>`;
     const q=r12[x.l]||{};
-    return `<tr class="${dreClasse(x)}"><td class="l${DRE_FILHO.test(x.l)?' ind':''}">${escapeHtml(dreRot(x.l))}</td>${dreTd(x.mes)}${drePct(baseM?x.mes/baseM:null)}${dreTd(x.mesAnt)}${dreVarTd(x.mes,x.mesAnt)}${dreTd(x.acum)}${drePct(base?x.acum/base:null)}${dreTd(x.acumAnt)}${dreVarTd(x.acum,x.acumAnt)}${tem12?dreTd(q.v)+dreTd(q.ant)+dreVarTd(q.v,q.ant):''}</tr>`;
+    return `<tr class="${dreClasse(x)}"><td class="l${DRE_FILHO.test(x.l)?' ind':''}">${escapeHtml(dreRot(x.l))}</td>${dreTd(x.mes)}${drePct(baseM?x.mes/baseM:null)}${dreTd(x.mesAnt)}${dreVarTd(x.mes,x.mesAnt,0,1)}${dreTd(x.acum)}${drePct(base?x.acum/base:null)}${dreTd(x.acumAnt)}${dreVarTd(x.acum,x.acumAnt,0,1)}${tem12?dreTd(q.v)+dreTd(q.ant)+dreVarTd(q.v,q.ant,0,1):''}</tr>`;
   }).join('');
   return `<div class="tablewrap" style="max-height:none"><table class="dt dre grp"><thead>${th}</thead><tbody>${tr}</tbody></table></div>
     <div class="dre-nota">Valores em R$ mil · coluna Consolidado · AV% = participação sobre a receita operacional líquida · Var. = quanto a conta cresceu ou caiu contra o mesmo período do ano anterior (verde melhora o resultado, vermelho piora; n/s = mudou de sinal).</div>`;
