@@ -320,7 +320,7 @@ body.modo-tv .embed-wrap iframe{height:calc(100vh - 190px);}
   <section class="pane" id="pane-dre">
     <div class="pane-head">
       <div><h2 class="pane-title">DRE · Demonstrações financeiras</h2><p class="pane-desc" id="dre-desc">DRE, balanço e fluxo de caixa a partir dos arquivos mensais da pasta DRE.</p></div>
-      <div class="ctl-pane"><label for="dre-mes">Mês</label><select id="dre-mes"></select></div>
+      <div class="ctl-pane"><label for="dre-mes">Mês</label><select id="dre-mes"></select><button type="button" class="btn ghost small" id="dre-baixar" title="Baixar o Excel do mês escolhido">⬇ Baixar DRE</button><button type="button" class="btn primary small" id="dre-anexar" title="Enviar o Excel do mês para a pasta DRE" style="display:none">📎 Anexar DRE</button><input type="file" id="dre-arquivo" accept=".xlsx" hidden></div>
       <span class="fonte-chip" data-chip="dre"></span>
     </div>
     <div id="dre-aviso"></div>
@@ -1175,8 +1175,8 @@ CARREGADORES.dre = async ()=>{
   if(mudou && dreNivel()==='admin') await gravarResumoDRE(p, {formato:DRE_FORMATO, atualizadoEm:new Date().toISOString(), atualizadoPor:emailAtual(), arquivos:novo}, etag);
   /* um demonstrativo por mês: se houver dois arquivos do mesmo mês, vale o salvo por último */
   const porRef={};
-  Object.values(novo).forEach(d=>{ if(!d.ref) return; const a=porRef[d.ref]; if(!a || (d.modificado||'')>(a.modificado||'')) porRef[d.ref]=d; });
-  return { porRef, meses:Object.keys(porRef).sort(), erros, arquivos:arqs.length, webUrl };
+  Object.entries(novo).forEach(([id,d])=>{ if(!d.ref) return; d=Object.assign({}, d, {id}); const a=porRef[d.ref]; if(!a || (d.modificado||'')>(a.modificado||'')) porRef[d.ref]=d; });
+  return { porRef, meses:Object.keys(porRef).sort(), erros, arquivos:arqs.length, webUrl, pasta:p };
 };
 
 /* ------------------------------ DRE: telas ------------------------------ */
@@ -1240,6 +1240,8 @@ function dreTabEvol(){
 }
 RENDER.dre = ()=>{
   const dd=FONTES.dre.dados, nv=dreNivel();
+  document.getElementById('dre-anexar').style.display=nv==='admin'?'':'none';
+  document.getElementById('dre-baixar').style.display=dd.meses.length?'':'none';
   const sel=document.getElementById('dre-mes'), corpo=document.getElementById('dre-conteudo'), strip=document.getElementById('dre-strip');
   const pasta=dd.webUrl?` <a href="${escapeHtml(dd.webUrl)}" target="_blank" rel="noopener">abrir a pasta DRE ↗</a>`:'';
   const err=dd.erros.length?`<div class="note erro">Não foi possível ler: ${escapeHtml(dd.erros.join(' · '))}</div>`:'';
@@ -1289,6 +1291,50 @@ RESUMO.dre = ()=>{
     rodape:'Demonstrativo de '+rotuloYm(ref)+(ref!==FILTRO.ym?' (último até o mês escolhido)':'')+' · consolidado' };
 };
 document.getElementById('dre-mes').addEventListener('change', e=>{ DRE_F.ref=e.target.value; RENDER.dre(); });
+/* ---------- DRE: baixar o Excel do mês e anexar um novo na pasta ---------- */
+document.getElementById('dre-baixar').addEventListener('click', async ()=>{
+  const d=dreSel(); if(!d||!d.id){ toast('Nenhum arquivo para baixar.'); return; }
+  const btn=document.getElementById('dre-baixar'); btn.disabled=true; btn.textContent='⏳ baixando…';
+  try{
+    const p=FONTES.dre.dados.pasta, t=await getGraphToken();
+    const r=await fetch(`https://graph.microsoft.com/v1.0/drives/${p.driveId}/items/${d.id}/content`,{headers:{Authorization:'Bearer '+t}});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const url=URL.createObjectURL(await r.blob()), a=document.createElement('a');
+    a.href=url; a.download=d.nome||('DRE_'+d.ref+'.xlsx'); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 30000);
+  }catch(e){ toast('Não foi possível baixar: '+(e.message||e)); }
+  btn.disabled=false; btn.textContent='⬇ Baixar DRE';
+});
+document.getElementById('dre-anexar').addEventListener('click', ()=>{ if(dreNivel()!=='admin'){ toast('Só quem administra o DRE pode anexar arquivos.'); return; } document.getElementById('dre-arquivo').click(); });
+document.getElementById('dre-arquivo').addEventListener('change', async e=>{
+  const f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f) return;
+  const btn=document.getElementById('dre-anexar'); btn.disabled=true;
+  try{
+    /* confere o arquivo antes de enviar: precisa ter as abas do modelo e a data de referência */
+    btn.textContent='⏳ conferindo…';
+    await carregarXLSX();
+    const buf=await f.arrayBuffer();
+    const info=extrairDRE(XLSX.read(buf,{type:'array', sheets:DRE_ABAS, cellDates:true}));
+    const dd=FONTES.dre.dados;
+    if(dd && dd.porRef[info.ref] && !confirm('Já existe um demonstrativo de '+rotuloYm(info.ref)+' ('+dd.porRef[info.ref].nome+'). Enviar este também? O painel passa a usar o mais recente.')){ btn.disabled=false; btn.textContent='📎 Anexar DRE'; return; }
+    btn.textContent='⏳ enviando…';
+    const p=(dd&&dd.pasta)||await pastaPorLink(null, DRE_PASTA), t=await getGraphToken();
+    const s=await fetch(`https://graph.microsoft.com/v1.0/drives/${p.driveId}/items/${p.itemId}:/${encodeURIComponent(f.name)}:/createUploadSession`,
+      {method:'POST', headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}, body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'replace'}})});
+    if(!s.ok) throw new Error(s.status===403||s.status===401?'sem permissão para gravar na pasta DRE':'HTTP '+s.status);
+    const up=(await s.json()).uploadUrl, total=buf.byteLength, PEDACO=327680*10;
+    for(let ini=0; ini<total; ini+=PEDACO){
+      const fim=Math.min(ini+PEDACO,total)-1;
+      btn.textContent='⏳ enviando '+Math.round(fim*100/total)+'%';
+      const r=await fetch(up,{method:'PUT', headers:{'Content-Range':`bytes ${ini}-${fim}/${total}`}, body:buf.slice(ini,fim+1)});
+      if(!r.ok && r.status!==202) throw new Error('falha no envio (HTTP '+r.status+')');
+    }
+    toast('DRE de '+rotuloYm(info.ref)+' enviado para a pasta.');
+    DRE_F.ref=info.ref;
+    await carregarFonte('dre'); renderAba('dre');
+  }catch(err){ toast('Não foi possível anexar: '+(err.message||err)); }
+  btn.disabled=false; btn.textContent='📎 Anexar DRE';
+});
 document.getElementById('dre-sub').addEventListener('click', e=>{ const b=e.target.closest('button[data-sub]'); if(!b) return; DRE_F.sub=b.dataset.sub; RENDER.dre(); });
 
 /* =====================================================================
