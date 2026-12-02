@@ -219,6 +219,10 @@ table.dre tr.cab td{background:#f3f1ea;font-weight:700;color:var(--azul-escuro);
 table.dre tr.forte td{font-weight:700;background:#fbf7ef;}
 table.dre tr.final td{font-weight:700;background:var(--areia-escura);color:var(--azul-escuro);border-top:2px solid var(--azul-escuro);}
 table.dre td.vn{color:var(--erro);} table.dre td.vp{color:var(--verde);}
+table.dre.grp td:nth-child(2),table.dre.grp td:nth-child(6),table.dre.grp td:nth-child(10){border-left:1.5px solid var(--azul-claro);}
+table.dre.grp th:nth-child(2),table.dre.grp th:nth-child(6),table.dre.grp th:nth-child(10){border-left:1.5px solid #7fc48b;}
+table.dre:not(.grp) td:nth-child(2),table.dre:not(.grp) td:nth-child(n+3):not([colspan]){border-left:1px solid #b7dcbd;}
+table.dre:not(.grp) th:nth-child(n+2){border-left:1px solid #7fc48b;}
 .dre-nota{font-size:.7rem;color:var(--texto-suave);margin-top:8px;}
 
 .embed-wrap{background:transparent;border:0;border-radius:0;overflow:hidden;}
@@ -1221,7 +1225,7 @@ function dreTabDRE(d){
     const q=r12[x.l]||{};
     return `<tr class="${dreClasse(x)}"><td class="l${DRE_FILHO.test(x.l)?' ind':''}">${escapeHtml(dreRot(x.l))}</td>${dreTd(x.mes)}${drePct(baseM?x.mes/baseM:null)}${dreTd(x.mesAnt)}${dreVarTd(x.mes,x.mesAnt)}${dreTd(x.acum)}${drePct(base?x.acum/base:null)}${dreTd(x.acumAnt)}${dreVarTd(x.acum,x.acumAnt)}${tem12?dreTd(q.v)+dreTd(q.ant)+dreVarTd(q.v,q.ant):''}</tr>`;
   }).join('');
-  return `<div class="tablewrap" style="max-height:none"><table class="dt dre"><thead>${th}</thead><tbody>${tr}</tbody></table></div>
+  return `<div class="tablewrap" style="max-height:none"><table class="dt dre grp"><thead>${th}</thead><tbody>${tr}</tbody></table></div>
     <div class="dre-nota">Valores em R$ mil · coluna Consolidado · AV% = participação sobre a receita operacional líquida · Var. = quanto a conta cresceu ou caiu contra o mesmo período do ano anterior (verde melhora o resultado, vermelho piora; n/s = mudou de sinal).</div>`;
 }
 function dreTabBP(d){
