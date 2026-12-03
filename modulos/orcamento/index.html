@@ -1798,7 +1798,23 @@ function renderProposta(){
     </div>
   `;
 }
-document.getElementById('btn-print').addEventListener('click', ()=>{ renderProposta(); window.print(); });
+/* nome do PDF = título da página na hora de imprimir: "Proposta - <cliente> - <obra> - <data>" */
+function nomeArquivoProposta(){
+  const i=state.info||{}, limpa=t=>String(t||'').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim();
+  const d=new Date(), data=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();
+  return ['Proposta MCPO', limpa(i.cliente)||'sem cliente', limpa(i.obra), data].filter(Boolean).join(' - ').slice(0,150);
+}
+document.getElementById('btn-print').addEventListener('click', ()=>{
+  renderProposta();
+  const nome=nomeArquivoProposta(), docs=[document];
+  try{ if(window.top!==window && window.top.document) docs.push(window.top.document); }catch(e){}
+  const antes=docs.map(d=>d.title);
+  docs.forEach(d=>d.title=nome);
+  const volta=()=>{ docs.forEach((d,k)=>d.title=antes[k]); window.removeEventListener('afterprint', volta); };
+  window.addEventListener('afterprint', volta);
+  window.print();
+  setTimeout(volta, 1500);
+});
 
 /* Aprovação final — trava o orçamento inteiro (somente admin) */
 document.getElementById('btn-aprovar-orcamento').addEventListener('click', async ()=>{
