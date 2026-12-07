@@ -121,3 +121,7 @@ body.menu-fechado .menu .grupo{font-size:0;padding:6px 0;border-top:1px solid va
 body.menu-fechado .menu a{justify-content:center;padding:8px 0}
 body.menu-fechado .menu-toggle{justify-content:center;padding:8px 0}
 @media (max-width:860px){ body.menu-fechado .menu{width:272px;flex-basis:272px} body.menu-fechado .menu .txt,body.menu-fechado .menu .nivel{display:initial} }
+
+.hist-nav{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.hist-nav span{font-size:13px;color:var(--suave);padding:0 6px}
+.hist-nav .btn:disabled{opacity:.4;cursor:default}

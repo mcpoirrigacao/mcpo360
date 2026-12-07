@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612030935';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612071530';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -282,7 +282,7 @@ async function salvarAcessos(mudar, descricao) {
     const hist = mudar(base);
     if (hist === false) return true;
     (hist || []).forEach(h => base.historico.unshift(Object.assign({ em: new Date().toISOString(), por: emailAtual() }, h)));
-    base.historico = base.historico.slice(0, 300);
+    { const lim = Date.now() - HIST_DIAS * 864e5; base.historico = base.historico.filter(h => !h.em || new Date(h.em).getTime() >= lim).slice(0, 2000); }   /* guarda só os últimos 30 dias */
     base.atualizadoEm = new Date().toISOString(); base.atualizadoPor = emailAtual();
     const w = await gravarJson(url, base, etag);
     if (w.ok) { ACESSOS = base; ACESSOS_ETAG = w.etag; recalcular(); return true; }
@@ -366,7 +366,8 @@ function rota() {
 
 /* ---------------- Central de acessos ---------------- */
 let FORM = { email: '', mods: {}, editando: false };
-let FILTRO = '', FILTRO_MOD = '';
+let FILTRO = '', FILTRO_MOD = '', HIST_PAG = 0;
+const HIST_DIAS = 30, HIST_POR_PAG = 20;
 let PROGRESSO = '';
 
 /* ---------------- armazenamento: tamanho dos arquivos + backup mensal ----------------
@@ -502,7 +503,11 @@ function renderCentral() {
     </tbody></table></div></div>`;
   h += htmlArmazenamento();
   const hist = (ACESSOS && ACESSOS.historico) || [];
-  h += `<div class="secao"><h2>Histórico</h2><div class="cartao">${hist.length ? hist.slice(0, 40).map(x => `<div class="hist">${esc(new Date(x.em).toLocaleString('pt-BR'))} · <b>${esc(x.por)}</b> ${esc(x.txt)}</div>`).join('') : '<span class="nota">Sem alterações ainda.</span>'}</div></div>`;
+  { const lim = Date.now() - HIST_DIAS * 864e5, hs = hist.filter(x => !x.em || new Date(x.em).getTime() >= lim);
+    const pags = Math.max(1, Math.ceil(hs.length / HIST_POR_PAG)); HIST_PAG = Math.min(Math.max(0, HIST_PAG), pags - 1);
+    const pg = hs.slice(HIST_PAG * HIST_POR_PAG, (HIST_PAG + 1) * HIST_POR_PAG);
+    const nav = pags > 1 ? `<div class="hist-nav"><button class="btn" type="button" data-hpag="0" ${HIST_PAG === 0 ? 'disabled' : ''}>«</button><button class="btn" type="button" data-hpag="${HIST_PAG - 1}" ${HIST_PAG === 0 ? 'disabled' : ''}>‹ Anterior</button><span>Página ${HIST_PAG + 1} de ${pags}</span><button class="btn" type="button" data-hpag="${HIST_PAG + 1}" ${HIST_PAG >= pags - 1 ? 'disabled' : ''}>Próxima ›</button><button class="btn" type="button" data-hpag="${pags - 1}" ${HIST_PAG >= pags - 1 ? 'disabled' : ''}>»</button></div>` : '';
+    h += `<div class="secao"><div class="form-linha" style="justify-content:space-between"><h2>Histórico</h2><span class="nota">últimos ${HIST_DIAS} dias · ${hs.length} alteração(ões)</span></div><div class="cartao">${pg.length ? pg.map(x => `<div class="hist">${esc(new Date(x.em).toLocaleString('pt-BR'))} · <b>${esc(x.por)}</b> ${esc(x.txt)}</div>`).join('') + nav : '<span class="nota">Sem alterações nos últimos ' + HIST_DIAS + ' dias.</span>'}</div></div>`; }
   el.innerHTML = h;
 
   el.querySelectorAll('[data-mod]').forEach(cb => cb.onchange = () => { const id = cb.dataset.mod; const sel = el.querySelector(`[data-niv="${id}"]`); const m = id === 'central' ? CENTRAL : MOD[id]; if (cb.checked) FORM.mods[id] = m.niveis[m.niveis.length - 1]; else delete FORM.mods[id]; ajustarDependencias(FORM.mods); FORM.email = $('f-email').value; renderCentral(); });
@@ -518,6 +523,7 @@ function renderCentral() {
   if ($('f-cancelar')) $('f-cancelar').onclick = () => { FORM = { email: '', mods: {}, editando: false }; renderCentral(); };
   $('f-perfil-salvar').onclick = salvarPerfil;
   $('c-filtro-mod').onchange = e => { FILTRO_MOD = e.target.value; renderCentral(); };
+  document.querySelectorAll('[data-hpag]').forEach(b => b.onclick = () => { HIST_PAG = +b.dataset.hpag; renderCentral(); const t = [...document.querySelectorAll('.secao h2')].find(x => x.textContent === 'Histórico'); if (t) t.closest('.secao').scrollIntoView({ block: 'start' }); });
   $('c-filtro').oninput = e => { FILTRO = e.target.value.trim(); const pos = e.target.selectionStart; renderCentral(); const f = $('c-filtro'); f.focus(); f.setSelectionRange(pos, pos); };
   el.querySelectorAll('[data-editar]').forEach(b => b.onclick = () => { const e = b.dataset.editar; FORM = { email: e, mods: Object.assign({}, ACESSOS.usuarios[e].modulos), editando: true }; renderCentral(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   el.querySelectorAll('[data-remover]').forEach(b => b.onclick = () => removerPessoa(b.dataset.remover));
