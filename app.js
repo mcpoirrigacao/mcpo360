@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612071715';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612071730';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -74,6 +74,10 @@ const MODULOS = [
   { id: 'treinamentos', dir: 'treinamentos', sigla: 'TR', curto: 'Trein.', nome: 'Treinamentos', grupo: 'Comercial e pessoas', desc: 'Treinamentos de funcionários e clientes',
     niveis: ['admin', 'comum'], pasta: { caminhos: ['TreinamentosMCPO'] }, papel: () => 'write',
     acesso: [['TreinamentosMCPO', 'treinamentos_acesso.json']] },
+  /* Avaliações de cargo: aba dentro de Treinamentos, sem item próprio no menu. Libera a pasta TreinamentosMCPO › Avaliacoes. */
+  { id: 'avaliacoes', dir: 'treinamentos', sigla: 'AV', curto: 'Avaliação', nome: 'Avaliações (em Treinamentos)', grupo: 'Comercial e pessoas', desc: 'Avaliações de cargo e pré-requisitos — aba Avaliações de Treinamentos',
+    niveis: ['admin', 'avaliador', 'leitura'], rotulos: { admin: 'Admin', avaliador: 'Avaliador', leitura: 'Leitura (diretoria)' }, pasta: { caminhos: ['TreinamentosMCPO/Avaliacoes'] },
+    papel: n => n === 'leitura' ? 'read' : 'write', semMenu: true, requer: 'treinamentos' },
 ];
 const CENTRAL = { id: 'central', nome: 'Central de acessos', curto: 'Central', niveis: ['admin'] };
 const MOD = Object.fromEntries(MODULOS.map(m => [m.id, m]));
@@ -356,7 +360,8 @@ function rota() {
   /* sessão Microsoft expirada: não é falta de acesso, é só confirmar o login */
   if (_pedindo && !ACESSOS) { $('login-erro').textContent = 'Sua sessão expirou. Clique em Entrar para continuar.'; mostrarTela('login'); renderMenu(); return; }
   if (!meusModulos().length && !ehAdminCentral()) { $('sem-acesso-email').textContent = emailAtual(); $('sem-acesso-erro').textContent = ACESSOS_ERRO ? 'Detalhe: ' + ACESSOS_ERRO : ''; mostrarTela('sem-acesso'); renderMenu(); return; }
-  if (r === 'dre') { location.hash = NIVEIS.painel ? '#painel' : '#inicio'; return; }   /* o DRE é uma aba do Painel 360 */
+  if (r === 'dre') { location.hash = NIVEIS.painel ? '#painel' : '#inicio'; return; }
+  if (r === 'avaliacoes') { location.hash = NIVEIS.treinamentos ? '#treinamentos' : '#inicio'; return; }   /* o DRE é uma aba do Painel 360 */
   if (MOD[r] && NIVEIS[r]) { renderMenu(r); mostrarTela('modulo'); abrirModulo(r); document.title = MOD[r].nome + ' · MCPO 360'; return; }
   if (r === 'central' && ehAdminCentral()) { renderMenu(r); renderCentral(); mostrarTela('central'); document.title = 'Central de acessos · MCPO 360'; return; }
   if (r === 'uso' && ehAdminCentral()) { renderMenu(r); mostrarTela('uso'); renderUso(); document.title = 'Uso · MCPO 360'; return; }

@@ -1765,15 +1765,20 @@ let AVA_ABERTA=null;
 const AVA_FLT={busca:'',status:'',ano:''};
 
 /* ---------- acesso ---------- */
+/* No MCPO 360 o acesso às avaliações vem da Central (subacesso "Avaliações" dentro de Treinamentos) */
+function avaCentral(){ try{ const s=_mcpo360(); const us=s&&s.usuarios&&s.usuarios('avaliacoes'); if(!us) return null;
+  const g=n=>us.filter(u=>u.nivel===n).map(u=>u.email); return {admins:g('admin'),avaliadores:g('avaliador'),leitura:g('leitura')}; }catch(e){ return null; } }
+function avaAcesso(){ return avaCentral()||ava.acesso; }
 function avaNivel(){
   const nv=nivelAcesso();
   if(nv==='local')return 'admin';
   if(!msAccount)return null;
   const e=emailAtual(),tem=l=>(l||[]).map(x=>String(x).toLowerCase()).includes(e);
   if(!avaOk)return null;
-  if(tem(ava.acesso.admins))return 'admin';
-  if(tem(ava.acesso.avaliadores))return 'avaliador';
-  if(tem(ava.acesso.leitura))return 'leitura';
+  const A=avaAcesso();
+  if(tem(A.admins))return 'admin';
+  if(tem(A.avaliadores))return 'avaliador';
+  if(tem(A.leitura))return 'leitura';
   return null;
 }
 function avaIsAdmin(){return avaNivel()==='admin';}
@@ -2651,7 +2656,7 @@ const AVA_REG='_mcpo_permissoes.json';
 let AVA_PASTA={estado:'',herdada:null,falhas:[],quando:null,msg:''},_avaSyncFila=Promise.resolve();
 async function avaG(url,opt){const t=await getGraphToken();if(!t)throw new Error('sem login Microsoft');opt=opt||{};opt.headers=Object.assign({Authorization:'Bearer '+t},opt.headers||{});return fetch(url,opt);}
 async function avaPastaItem(){const u=await spDriveUrl(spPath(AVA_DIR));if(!u)throw new Error('site não encontrado');const r=await avaG(u);if(!r.ok)throw new Error('pasta '+AVA_DIR+' não encontrada ('+r.status+')');return r.json();}
-function avaQuer(){const q={},low=x=>String(x||'').trim().toLowerCase();ava.acesso.leitura.forEach(e=>q[low(e)]='read');ava.acesso.avaliadores.concat(ava.acesso.admins).forEach(e=>q[low(e)]='write');delete q[''];return q;}
+function avaQuer(){const q={},low=x=>String(x||'').trim().toLowerCase(),A=avaAcesso();A.leitura.forEach(e=>q[low(e)]='read');A.avaliadores.concat(A.admins).forEach(e=>q[low(e)]='write');delete q[''];return q;}
 function avaPermDe(p,em){const ids=[p.grantedToV2,p.grantedTo,...(p.grantedToIdentitiesV2||[]),...(p.grantedToIdentities||[])].filter(Boolean);return ids.some(x=>{const u=x.user||x.siteUser||{};return [u.email,u.loginName,u.userPrincipalName].some(v=>v&&String(v).toLowerCase().includes(em));});}
 async function avaPerms(base){const r=await avaG(base+'/permissions');if(!r.ok)throw new Error('não foi possível ler as permissões da pasta ('+r.status+')');return (await r.json()).value||[];}
 async function avaConceder(base,email,papel){const r=await avaG(base+'/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipients:[{email}],requireSignIn:true,sendInvitation:false,roles:[papel==='read'?'read':'write']})});if(r.ok)return '';let m='';try{m=(await r.json()).error.message;}catch(e){}return r.status===403?'sem permissão para compartilhar a pasta':(m||'erro '+r.status);}
@@ -2664,14 +2669,16 @@ async function _avaSyncPasta({forcar}){
   const it=await avaPastaItem(),base=`https://graph.microsoft.com/v1.0/drives/${it.parentReference.driveId}/items/${it.id}`,eu=emailAtual();
   let reg={pastas:{}},etag=null;
   try{const r=await avaG(base+':/'+AVA_REG);if(r.ok){const m=await r.json();etag=m.eTag;const c=await avaG(base+':/'+AVA_REG+':/content');if(c.ok){const d=await c.json();if(d&&d.pastas)reg=d;}}}catch(e){}
-  const tem=(reg.pastas.propria=reg.pastas.propria||{}),quer=avaQuer(),falhas=[];let mudou=false;
-  for(const [em,papel] of Object.entries(quer)){
+  const tem=(reg.pastas.propria=reg.pastas.propria||{}),quer=avaCentral()?{}:avaQuer(),falhas=[];let mudou=false;
+  if(avaCentral()){ Object.keys(tem).forEach(k=>delete quer[k]); }   /* a Central libera e retira a pasta; aqui só confere a herança */
+  const soConferir=!!avaCentral();
+  if(!soConferir) for(const [em,papel] of Object.entries(quer)){
     if(em===eu){if(tem[em]!==papel){tem[em]=papel;mudou=true;}continue;}
     if(!forcar&&tem[em]===papel)continue;
     if(tem[em]&&tem[em]!==papel)await avaRetirar(base,em);
     const e=await avaConceder(base,em,papel);if(e)falhas.push(em+': '+e);else{tem[em]=papel;mudou=true;}
   }
-  for(const em of Object.keys(tem)){if(quer[em]||em===eu)continue;const e=await avaRetirar(base,em);if(e)falhas.push(em+': '+e);else{delete tem[em];mudou=true;}}
+  if(!soConferir) for(const em of Object.keys(tem)){if(quer[em]||em===eu)continue;const e=await avaRetirar(base,em);if(e)falhas.push(em+': '+e);else{delete tem[em];mudou=true;}}
   if(mudou){reg.atualizadoEm=new Date().toISOString();reg.atualizadoPor=eu;reg.origem='Treinamentos › Avaliações';
     const h={'Content-Type':'application/json'};if(etag)h['If-Match']=etag;try{await avaG(base+':/'+AVA_REG+':/content',{method:'PUT',headers:h,body:JSON.stringify(reg,null,2)});}catch(e){}}
   const perms=await avaPerms(base);
@@ -2719,6 +2726,7 @@ function renderAvaConfig(){
   if(!avaIsAdmin()){root.innerHTML='<div class="card"><p class="muted">Somente administradores das avaliações.</p></div>';return;}
   const a=ava.acesso,f=ava.config.faixas;
   const linha=(em,grp,fixo)=>`<div class="ava-user"><span>👤 ${esc(em)}</span>${fixo?'<span class="reg R1">ADMIN · FIXO</span>':`<span class="reg ${grp==='admins'?'R1':grp==='avaliadores'?'R2':'R3'}">${grp==='admins'?'ADMIN':grp==='avaliadores'?'AVALIADOR':'LEITURA'}</span><button class="btn danger tiny" data-rem="${esc(grp)}|${esc(em)}" type="button">remover</button>`}</div>`;
+  const _qa=avaCentral()?(()=>{try{return _mcpo360().quemAcessaHtml('avaliacoes');}catch(e){return '';}})():'';
   root.innerHTML=`<div class="card"><h3>Quem acessa as avaliações</h3>
       ${a.admins.map(em=>linha(em,'admins')).join('')}
       ${a.avaliadores.map(em=>linha(em,'avaliadores')).join('')}
@@ -2754,8 +2762,9 @@ function renderAvaConfig(){
       <div class="note">Abaixo da média de "Necessita capacitação", o parecer é "Não atende neste momento". Requisito não atendido ou conhecimento que não atende limitam o parecer a "Necessita capacitação". Treinamento obrigatório pendente ou conhecimento parcial limitam a "Apto com plano". Nota 10 também pede evidência.</div>
       <button class="btn primary small" id="avf-salvar" type="button">Salvar regras</button>
     </div>`;
+  if(_qa){ root.firstElementChild.innerHTML=_qa+`<div id="avc-pasta">${avaPastaHtml()}</div>`; }
   root.querySelectorAll('[data-rem]').forEach(b=>b.onclick=()=>{const [g,em]=b.dataset.rem.split('|');if(g==='admins'&&ava.acesso.admins.length<=1){toast('É preciso manter pelo menos um administrador.');return;}if(em===emailAtual()&&g==='admins'&&!confirm('Remover o seu próprio acesso de administrador? Você deixa de ver esta tela.'))return;ava.acesso[g]=ava.acesso[g].filter(x=>x!==em);avaMeta('acesso');renderAvaConfig();toast('Acesso removido. Atualizando a pasta…');avaSyncPasta({});});
-  $('avc-add').onclick=()=>{const em=$('avc-email').value.trim().toLowerCase(),g=$('avc-papel').value;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('Informe um e-mail válido.');return;}if(g!=='admins'&&ava.acesso.admins.includes(em)&&ava.acesso.admins.length<=1){toast('Este é o único administrador. Adicione outro antes de mudar o papel dele.');return;}['admins','avaliadores','leitura'].forEach(k=>ava.acesso[k]=ava.acesso[k].filter(x=>x!==em));ava.acesso[g].push(em);avaMeta('acesso');renderAvaConfig();toast('Acesso liberado. Atualizando a pasta…');avaSyncPasta({});};
+  if($('avc-add')) $('avc-add').onclick=()=>{const em=$('avc-email').value.trim().toLowerCase(),g=$('avc-papel').value;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('Informe um e-mail válido.');return;}if(g!=='admins'&&ava.acesso.admins.includes(em)&&ava.acesso.admins.length<=1){toast('Este é o único administrador. Adicione outro antes de mudar o papel dele.');return;}['admins','avaliadores','leitura'].forEach(k=>ava.acesso[k]=ava.acesso[k].filter(x=>x!==em));ava.acesso[g].push(em);avaMeta('acesso');renderAvaConfig();toast('Acesso liberado. Atualizando a pasta…');avaSyncPasta({});};
   avaPastaAtualizar();if(!AVA_PASTA.estado)avaSyncPasta({});
   $('avf-salvar').onclick=()=>{const nf={};['apto','itemApto','plano','itemPlano','capac','evid','clsVerde','clsAmarelo'].forEach(k=>nf[k]=n($('avf-'+k).value));if(!(nf.clsVerde>nf.clsAmarelo)){toast('A nota do verde precisa ser maior que a do amarelo.');return;}if(!(nf.apto>=nf.plano&&nf.plano>=nf.capac)){toast('As médias precisam ficar em ordem: apto ≥ plano ≥ capacitação.');return;}if(nf.itemApto<nf.itemPlano){toast('A nota mínima do apto não pode ser menor que a do apto com plano.');return;}ava.config.faixas=nf;avaMeta('config');toast('Regras salvas.');};
 }
