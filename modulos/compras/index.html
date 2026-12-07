@@ -5415,13 +5415,14 @@ function mcpoNivelCentral(){ const s=_mcpo360(); return (s && s.nivel(MCPO360_MO
 function mcpoSincronizar(){ return Promise.resolve(); }
 function mcpoGarantirCentral(email,nivel){ const s=_mcpo360(); if(s&&s.garantirAcesso) s.garantirAcesso(email, MCPO360_MODULO, nivel||'equipe'); }
 function getRedirectUri(){ return location.origin + '/mcpo360/'; }
+function mcpoQuemAcessa(){ try{ const s=_mcpo360(); return (s&&s.quemAcessaHtml&&s.quemAcessaHtml(MCPO360_MODULO))||''; }catch(e){ return ''; } }
 function mcpoBotaoPasta(){
   const a=document.getElementById(MCPO360_ANCORA); if(!a) return;
-  const nota='<div class="mcpo360-nota" style="margin:8px 0;padding:12px 14px;background:#e4f1e6;border-radius:8px;color:#03590f;font-size:14px;line-height:1.5">Os acessos deste módulo são gerenciados na <b>Central de acessos</b> do MCPO 360. <button type="button" style="margin-left:6px;font:inherit;font-weight:600;padding:5px 10px;border-radius:6px;border:1px solid #1f8c33;background:#fff;color:#03590f;cursor:pointer" onclick="var s=_mcpo360(); if(s) s.abrir(\'central\');">Abrir a Central de acessos</button></div>';
+  const nota=mcpoQuemAcessa()||'<div class="mcpo360-nota" style="margin:8px 0;padding:12px 14px;background:#e4f1e6;border-radius:8px;color:#03590f;font-size:14px;line-height:1.5">Os acessos deste módulo são gerenciados na <b>Central de acessos</b> do MCPO 360. <button type="button" style="margin-left:6px;font:inherit;font-weight:600;padding:5px 10px;border-radius:6px;border:1px solid #1f8c33;background:#fff;color:#03590f;cursor:pointer" onclick="var s=_mcpo360(); if(s) s.abrir(\'central\');">Abrir a Central de acessos</button></div>';
   const dr=a.closest('.drawer');
   if(dr){ dr.querySelectorAll('fieldset').forEach(f=>f.style.display='none'); if(!dr.querySelector('.mcpo360-nota')) dr.insertAdjacentHTML('beforeend', nota); return; }
   const c=a.closest('.card')||a.parentNode;
-  Array.from(c.children).forEach(ch=>{ if(!ch.classList.contains('mcpo360-nota') && !/^H[1-4]$/.test(ch.tagName)) ch.style.display='none'; });
+  Array.from(c.children).forEach(ch=>{ if(!ch.classList.contains('mcpo360-nota') && (nota.indexOf("Quem acessa")>=0 || !/^H[1-4]$/.test(ch.tagName))) ch.style.display='none'; });
   if(!c.querySelector('.mcpo360-nota')) c.insertAdjacentHTML('beforeend', nota);
 }
 /* ===================== fim MCPO 360 · MÓDULO EMBUTIDO ===================== */

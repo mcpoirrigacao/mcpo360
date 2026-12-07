@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612071700';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612071715';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -776,6 +776,21 @@ window.MCPO360 = {
   /* Entrega Técnica: e-mails liberados num módulo na Central ([{ email, nivel }]); null se a Central não pôde ser lida */
   usuarios: mod => { if (!ACESSOS || !ACESSOS.usuarios || !MOD[mod]) return null; return Object.entries(ACESSOS.usuarios).filter(([, u]) => u && u.modulos && u.modulos[mod]).map(([email, u]) => ({ email, nivel: u.modulos[mod] })); },
   abrir: id => { location.hash = '#' + id; },
+  /* Quadro "Quem acessa <módulo>" mostrado no lugar das listas de usuários de cada módulo (lista da Central, só leitura) */
+  quemAcessaHtml: mod => {
+    const m = MOD[mod]; if (!m || !ACESSOS || !ACESSOS.usuarios) return '';
+    const cores = [['#d6ecd9', '#03590f'], ['#ded9ef', '#4b3f8f'], ['#efece4', '#5f6e62'], ['#f6e7d3', '#8a5a12']];
+    const bloco = (mm, sub) => {
+      const us = Object.entries(ACESSOS.usuarios).filter(([, u]) => u && u.modulos && u.modulos[mm.id]);
+      return (sub ? `<div style="margin:14px 0 4px;font-weight:700;color:#03590f;font-size:13px">↳ ${esc(mm.nome)}</div>` : '') + mm.niveis.map((n, i) => {
+        const l = us.filter(([, u]) => u.modulos[mm.id] === n).map(([e]) => e).sort(), [bg, cor] = cores[Math.min(i, cores.length - 1)];
+        return `<div style="margin:8px 0 10px${sub ? ';padding-left:14px' : ''}"><div style="font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:${cor};margin-bottom:5px">${esc(rotulo(mm, n))} (${l.length})</div>${l.length ? l.map(e => `<span style="display:inline-block;background:${bg};color:${cor};border-radius:14px;padding:4px 11px;margin:0 6px 6px 0;font-size:13px">👤 ${esc(e)}</span>`).join('') : '<span style="color:#8a8f86;font-size:13px">ninguém</span>'}</div>`;
+      }).join('');
+    };
+    const subs = MODULOS.filter(c => c.requer === mod);
+    const botao = NIVEIS.central ? `<button type="button" style="font:inherit;font-weight:700;font-size:13px;padding:7px 14px;border-radius:6px;border:0;background:#c1541c;color:#fff;cursor:pointer" onclick="var s=window.top.MCPO360; if(s) s.abrir('central');">Abrir a Central de acessos</button>` : '<span style="color:#5f6e62;font-size:13px">Para mudar, peça a um administrador da Central de acessos.</span>';
+    return `<div class="mcpo360-nota" style="margin:8px 0;font-size:14px;line-height:1.5;color:#1e2b22"><div style="font-size:13px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#1f8c33;border-bottom:1px solid #e8dfd0;padding-bottom:8px;margin-bottom:10px">Quem acessa ${esc(m.nome)}</div><div style="color:#5f6e62;margin-bottom:8px">Os níveis são definidos na <b>Central de acessos</b> do MCPO 360.</div>${bloco(m)}${subs.map(c => bloco(c, true)).join('')}<div style="margin-top:6px">${botao}</div><div style="margin-top:10px;padding:8px 12px;background:#f4efe6;border-left:3px solid #1f8c33;border-radius:4px;color:#5f6e62;font-size:13px">E-mail do usuário atual logado: <b>${esc(emailAtual())}</b></div></div>`;
+  },
   /* CRM Comercial: senha da planilha guardada no SharePoint (só quem tem o módulo lê) */
   senhaCrm: async () => { if (!NIVEIS.crmcomercial) return ''; try { const r = await lerJson(await urlCaminho(CFG.pastaCrm + '/crm_config.json')); return (r.ok && r.data && r.data.senhaPlanilha) || ''; } catch (e) { return ''; } },
   /* FollowUP: quem entra numa equipe precisa de acesso ao módulo. */
