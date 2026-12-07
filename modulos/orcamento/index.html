@@ -633,6 +633,14 @@ function loadMsal(){
     <h2 class="pane-title">⚙ Parâmetros do Sistema</h2>
     <p class="pane-desc">Esta aba é visível apenas para usuários autorizados. Alterações aqui afetam todos os cálculos do app.</p>
 
+    <!-- Acessos: no MCPO 360 vêm da Central de acessos (as listas antigas ficam escondidas) -->
+    <div class="card" id="acessos-central" style="display:none">
+      <h3>Quem acessa a Orçamentação</h3>
+      <p class="pane-desc" style="margin-bottom:10px;">Os níveis são definidos na <strong>Central de acessos</strong> do MCPO 360. <b>Admin</b>: edita parâmetros e vê tudo · <b>Gestor</b>: vê os orçamentos de toda a equipe (de outros, só leitura) · <b>Comum</b>: preenche e salva os próprios orçamentos.</p>
+      <div id="acessos-central-lista"></div>
+      <div class="note" style="margin-top:10px;">E-mail do usuário atual logado: <strong id="email-atual-logado-c">—</strong></div>
+    </div>
+    <div id="acessos-legado">
     <div class="card">
       <h3>E-mails Autorizados a Editar Parâmetros</h3>
       <p class="pane-desc" style="margin-bottom:10px;">Administradores — podem editar parâmetros de cálculo e cadastrar usuários.</p>
@@ -662,6 +670,8 @@ function loadMsal(){
         <button class="btn ghost small" id="btn-add-email-comum" type="button">+ Adicionar Usuário</button>
       </div>
       <div class="note" style="margin-top:10px;">E-mail do usuário atual logado: <strong id="email-atual-logado">—</strong></div>
+    </div>
+
     </div>
 
     <div class="card">
@@ -2697,6 +2707,8 @@ function renderPaginacaoHistorico(wrap, { total, totalPaginas, inicio, nestaPagi
 let _modalItem = null, _modalModo = null;
 
 function todosUsuarios(){
+  const s=_mcpo360(), cu=s&&s.usuarios&&s.usuarios(MCPO360_MODULO);
+  if(cu){ const eu=emailUsuarioAtual(); return cu.filter(u=>u.email!==eu).map(u=>({email:u.email, tipo:u.nivel==='comum'?'usuário':u.nivel})); }
   const lista = [
     ...(globalParams.emailsAutorizados||[]).map(e=>({email:e, tipo:'admin'})),
     ...(globalParams.emailsGestores||[]).map(e=>({email:e, tipo:'gestor'})),
@@ -3805,7 +3817,24 @@ async function carregarEAplicarParams(){
 }
 
 /* ---------- Aba Parâmetros: render e bindings ---------- */
-function renderAbaParametros(){ mcpoBotaoPasta();
+/* acessos vindos da Central (MCPO 360) — somente leitura aqui */
+function renderAcessosCentral(){
+  const s=_mcpo360(), card=document.getElementById('acessos-central'), leg=document.getElementById('acessos-legado');
+  if(!s||!card) return false;
+  card.style.display=''; if(leg) leg.style.display='none';
+  const us=(s.usuarios&&s.usuarios(MCPO360_MODULO))||null, el=document.getElementById('acessos-central-lista');
+  const eu=document.getElementById('email-atual-logado-c'); if(eu) eu.textContent=emailUsuarioAtual()||'—';
+  const botao=(s.nivel&&s.nivel('central'))?`<button class="btn primary small" type="button" id="btn-abrir-central">Abrir a Central de acessos</button>`:'<span style="color:var(--texto-suave);font-size:.82rem;">Para mudar, peça a um administrador da Central de acessos.</span>';
+  if(!us){ el.innerHTML=`<div style="color:var(--texto-suave);font-size:.85rem;padding:6px 0;">Não foi possível ler a lista da Central agora.</div>${botao}`; }
+  else{
+    const grupos=[['admin','Administradores','#d6ecd9','#03590f'],['gestor','Gestores','#ded9ef','#4b3f8f'],['comum','Comuns','#efece4','#5f6e62']];
+    el.innerHTML=grupos.map(([n,t,bg,cor])=>{ const l=us.filter(u=>u.nivel===n).map(u=>u.email).sort();
+      return `<div style="margin:6px 0 12px;"><div style="font-size:.74rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:${cor};margin-bottom:4px;">${t} (${l.length})</div>${l.length?l.map(e=>`<span style="display:inline-block;background:${bg};color:${cor};border-radius:12px;padding:3px 10px;margin:0 6px 6px 0;font-size:.82rem;">👤 ${escapeHtml?escapeHtml(e):e}</span>`).join(''):'<span style="color:var(--texto-suave);font-size:.82rem;">ninguém</span>'}</div>`; }).join('')+botao;
+  }
+  const b=document.getElementById('btn-abrir-central'); if(b) b.onclick=()=>s.abrir('central');
+  return true;
+}
+function renderAbaParametros(){ mcpoBotaoPasta(); renderAcessosCentral();
   // preencher e-mails admins
   const wrap = document.getElementById('emails-list');
   if(!wrap) return;
