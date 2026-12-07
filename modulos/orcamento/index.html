@@ -384,7 +384,6 @@ function loadMsal(){
       <div class="grid" style="max-width:720px;">
         <div class="field"><label>KM Diário (por equipe)</label><input type="number" id="i-kmdiario" min="0"></div>
         <div class="field"><label>KM Adicional de Origem</label><input type="number" id="i-kmorigem" min="0"></div>
-        <div class="field"><label>Dist. KM da Loja (frete)</label><input type="number" id="i-kmloja" min="0"></div>
       </div>
       <div class="note" style="margin-top:8px;">KM Diário abaixo de 25 é calculado como 25 (piso). KM de Origem conta ida e volta a cada 30 dias de obra.</div>
     </div>
@@ -975,6 +974,9 @@ const CAMPOS_POR_SERVICO = {
   caminhao:   [{id:'i-diascaminhao', label:'Dias de Uso',        key:'diasCaminhao', min:0}],
   munck:      [{id:'i-diasmunck',    label:'Dias de Uso',        key:'diasMunck',    min:0},
                {id:'i-qtdmunck',     label:'Qtd. Caminhões',  key:'qtdMunck',     min:0, placeholder:'1'}],
+  /* distância da loja: a mesma para o frete das máquinas MCPO e o frete da escavadeira (ida e volta) */
+  freteMcpo:  [{id:'i-kmloja-frete', label:'Dist. KM da Loja', key:'kmLoja', min:0}],
+  escavadeira:[{id:'i-kmloja-esc',   label:'Dist. KM da Loja', key:'kmLoja', min:0}],
   casaPadrao: [{id:'i-casam2',       label:'Tamanho (m²)',       key:'casaM2',       min:0}],
 };
 
@@ -992,7 +994,7 @@ function renderServicos(){
         ${extras.map(c=>`
           <div class="field" style="flex:1;min-width:0;">
             <label style="font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.label}</label>
-            <input type="number" style="width:100%;min-width:0;" id="${c.id}" min="${c.min}" ${c.placeholder?`placeholder="${c.placeholder}"`:''} value="${n(state.equipe[c.key])||''}">
+            <input type="number" style="width:100%;min-width:0;" id="${c.id}" data-ekey="${c.key}" min="${c.min}" ${c.placeholder?`placeholder="${c.placeholder}"`:''} value="${n(state.equipe[c.key])||''}">
           </div>`).join('')}
       </div>` : ''}`;
     wrap.appendChild(box);
@@ -1013,7 +1015,7 @@ function renderServicos(){
   Object.values(CAMPOS_POR_SERVICO).flat().forEach(c=>{
     const el = document.getElementById(c.id);
     if(!el) return;
-    el.addEventListener('input', ()=>{ state.equipe[c.key] = n(el.value); recalc(); });
+    el.addEventListener('input', ()=>{ state.equipe[c.key] = n(el.value); wrap.querySelectorAll(`[data-ekey="${c.key}"]`).forEach(o=>{ if(o!==el) o.value=el.value; }); recalc(); });
   });
 }
 
@@ -1066,7 +1068,6 @@ const SIMPLE_BINDINGS = [
   ['i-auxadicionais','equipe','auxAdicionais','num'],
   ['i-kmdiario','equipe','kmDiario','num'],
   ['i-kmorigem','equipe','kmOrigem','num'],
-  ['i-kmloja','equipe','kmLoja','num'],
   ['i-adchr','equipe','adcHr','num'],
   ['i-prazomanual','equipe','prazoManual','numOrNull'],
 
