@@ -626,6 +626,7 @@ function loadMsal(){return new Promise((res,rej)=>{if(window.msal){res();return;
         <div class="field"><label>Rótulo "Pendente"</label><input type="text" id="p-sit-pen"></div>
         <div class="field"><label>Rótulo "Não se aplica"</label><input type="text" id="p-sit-na"></div>
         <div class="field"><label>Texto em "Forma de Pgto" que marca "não se aplica"</label><input type="text" id="p-chave-interna"></div>
+        <div class="field"><label>Meta: OS interna até (% do valor gerado)</label><input type="number" id="p-meta-interna" min="0" max="100" step="1" placeholder="ex: 40 (vazio = sem meta)"></div>
       </div>
       <div class="note">Situação = rótulo "Não se aplica" quando a Forma de Pagamento contém o texto acima (ex.: uso interno / baixa interna). Caso contrário: "Faturado" quando NFS-e e Data do Faturamento estiverem preenchidos; se a OS ainda não está fechada (status que não "Conclui a OS"), mostra "Em Andamento"; só vira "Pendente" quando a OS já está fechada e ainda falta a Data do Faturamento.</div>
     </div>
@@ -1499,16 +1500,18 @@ function renderInternaRegional(nome){
   const fimMes=isoStr(new Date(+ym.slice(0,4), +ym.slice(5,7), 0));
   const m=internaResumo(filtro, ym+'-01', fimMes), a=internaResumo(filtro, ano+'-01-01', ano+'-12-31');
   const nomeMes=new Date(+ym.slice(0,4), +ym.slice(5,7)-1, 1).toLocaleDateString('pt-BR',{month:'long'});
-  const sub=o=>`interna ${brl0(o.vi)} de ${brl0(o.vi+o.vf)} gerados`;
+  const meta=(state.config.metaInterna!=null&&state.config.metaInterna!=='')?Number(state.config.metaInterna)/100:null;
+  const acima=p=>meta!=null&&p!=null&&p>meta+1e-9;
+  const sub=o=>`interna ${brl0(o.vi)} de ${brl0(o.vi+o.vf)} gerados`+(meta!=null?` · meta até ${pct(meta)} ${acima(o.p)?'⚠ acima':'✓'}`:'');
   el.innerHTML=
-    tbox('% interna · '+nomeMes, pct(m.p), sub(m), {barPct:(m.p||0)*100, accent:true})+
-    tbox('% interna · ano '+ano, pct(a.p), sub(a), {barPct:(a.p||0)*100, accent:true})+
+    tbox('% interna · '+nomeMes, pct(m.p), sub(m), {barPct:(m.p||0)*100, accent:meta==null||acima(m.p)})+
+    tbox('% interna · ano '+ano, pct(a.p), sub(a), {barPct:(a.p||0)*100, accent:meta==null||acima(a.p)})+
     tbox('OS internas · ano', int(a.qi)+' de '+int(a.qi+a.qf), 'em quantidade: '+pct(a.pq)+' das OS geradas', {barPct:(a.pq||0)*100});
   /* últimos 6 meses até a data de referência */
   const linhas=[]; for(let k=5;k>=0;k--){ const d=new Date(+ym.slice(0,4), +ym.slice(5,7)-1-k, 1), i=isoStr(d), fim=isoStr(new Date(d.getFullYear(), d.getMonth()+1, 0)); const o=internaResumo(filtro,i,fim); if(o.qi+o.qf) linhas.push([d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.',''), o]); }
   tb.innerHTML=linhas.length?`<table class="dt" style="margin-top:12px;"><thead><tr><th>Mês</th><th class="num">Interna${REG_INT_50?' (50%)':''}</th><th class="num">Total gerado</th><th style="width:38%">% interna no valor</th><th class="num">OS (int./total)</th></tr></thead><tbody>${
-    linhas.map(([n,o])=>`<tr><td>${n}</td><td class="num">${brl0(o.vi)}</td><td class="num">${brl0(o.vi+o.vf)}</td><td><div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;height:8px;background:#efece4;border-radius:4px;overflow:hidden;"><div style="height:100%;width:${Math.round((o.p||0)*100)}%;background:#c1541c;"></div></div><b style="min-width:48px;text-align:right;">${pct(o.p)}</b></div></td><td class="num">${int(o.qi)} / ${int(o.qi+o.qf)}</td></tr>`).join('')}</tbody></table>
-    <div class="note" style="margin-top:8px;">Total gerado = valor de todas as OS lançadas no mês pela Data de Abertura (faturadas, internas, pendentes e em andamento). Interna = forma de pagamento "${escapeHtml(state.config.chaveBaixaInterna||'')}".${REG_INT_50?' Com 50%, a interna entra pela metade também no total.':''}</div>`
+    linhas.map(([n,o])=>`<tr><td>${n}</td><td class="num">${brl0(o.vi)}</td><td class="num">${brl0(o.vi+o.vf)}</td><td><div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;height:8px;background:#efece4;border-radius:4px;overflow:hidden;position:relative;"><div style="height:100%;width:${Math.round((o.p||0)*100)}%;background:${meta!=null&&!acima(o.p)?'#1f8c33':'#c1541c'};"></div>${meta!=null?`<div title="meta" style="position:absolute;top:-2px;bottom:-2px;left:${meta*100}%;width:2px;background:#03590f;"></div>`:''}</div><b style="min-width:48px;text-align:right;color:${acima(o.p)?'#a3312a':'inherit'};">${pct(o.p)}</b></div></td><td class="num">${int(o.qi)} / ${int(o.qi+o.qf)}</td></tr>`).join('')}</tbody></table>
+    <div class="note" style="margin-top:8px;">${meta!=null?`Meta: OS interna até <b>${pct(meta)}</b> do valor gerado (linha verde na barra; vermelho = acima da meta). `:'Defina a meta de % de OS interna em Parâmetros › Situação de Faturamento. '}Total gerado = valor de todas as OS lançadas no mês pela Data de Abertura (faturadas, internas, pendentes e em andamento). Interna = forma de pagamento "${escapeHtml(state.config.chaveBaixaInterna||'')}".${REG_INT_50?' Com 50%, a interna entra pela metade também no total.':''}</div>`
     :'<div style="color:var(--texto-suave);font-size:.85rem;margin-top:10px;">Sem OS lançadas nos últimos 6 meses.</div>';
 }
 document.addEventListener('change',e=>{ if(e.target&&e.target.id==='reg-int-50'){ REG_INT_50=e.target.checked; try{localStorage.setItem('assist_reg_int50',REG_INT_50?'1':'0');}catch(x){} renderInternaRegional(regionalAtivo); } });
@@ -2109,6 +2112,7 @@ function _renderParametros0(){
   document.getElementById('p-sit-fat').value = cfg.situacoes.faturado;
   document.getElementById('p-sit-pen').value = cfg.situacoes.pendente;
   document.getElementById('p-sit-na').value = cfg.situacoes.naoAplica;
+  document.getElementById('p-meta-interna').value = cfg.metaInterna!=null&&cfg.metaInterna!=='' ? cfg.metaInterna : '';
   document.getElementById('p-chave-interna').value = cfg.chaveBaixaInterna;
 
   const alvo=document.getElementById('sp-alvo'); if(alvo) alvo.textContent='SharePoint › '+SP_PASTA;
@@ -2286,6 +2290,7 @@ document.getElementById('btn-salvar-params').addEventListener('click', ()=>{
   cfg.situacoes.faturado = document.getElementById('p-sit-fat').value.trim() || 'Faturado';
   cfg.situacoes.pendente = document.getElementById('p-sit-pen').value.trim() || 'Pendente';
   cfg.situacoes.naoAplica = document.getElementById('p-sit-na').value.trim() || 'Não se aplica';
+  { const v=document.getElementById('p-meta-interna').value.trim(); cfg.metaInterna = v==='' ? null : Math.max(0,Math.min(100,Number(v)||0)); }
   cfg.chaveBaixaInterna = document.getElementById('p-chave-interna').value.trim();
   cfg.comissao.valorHora = n(document.getElementById('p-com-valorhora').value);
   cfg.comissao.percentual = n(document.getElementById('p-com-percentual').value);
