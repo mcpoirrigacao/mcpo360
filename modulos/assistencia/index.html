@@ -1906,7 +1906,7 @@ document.getElementById('btn-salvar-os').addEventListener('click', ()=>{
   { const falta=[]; const marca=(id,ok)=>{ const el=document.getElementById(id); el.style.outline=ok?'':'2px solid var(--erro, #a3312a)'; if(!ok) falta.push(el); };
     marca('m-regiao', !!dados.regiao); marca('m-tipo', !!dados.tipo); marca('m-base', !!dados.base);
     marca('m-departamento', !ehTipoInterna(dados.tipo) || !!dados.departamento);
-    if(falta.length){ toast('Preencha os campos obrigatórios: '+falta.map(el=>el.closest('.field').querySelector('label').textContent.replace('*','').trim()).join(', ')+(ehTipoInterna(dados.tipo)&&!dados.departamento?' (Tipo Interna exige Departamento)':'')+'.'); falta[0].focus(); return; } }
+    if(falta.length){ toast('Preencha os campos obrigatórios: '+falta.map(el=>el.closest('.field').querySelector('label').firstChild.textContent.trim()).join(', ')+(ehTipoInterna(dados.tipo)&&!dados.departamento?' (Tipo Interna exige Departamento)':'')+'.'); falta[0].focus(); return; } }
   if(!dados.cliente){ toast('Informe o cliente.'); return; }
   if(!dados.comissionada){ toast('Selecione se a OS é Comissionada (Sim ou Não).'); return; }
   if(dados.comissionada==='Sim' && dados.dataFaturamento && !(dados.valorHoraTecnica>0)){ toast('Informe o Valor Hora Técnica (obrigatório para OS comissionada com Data do Faturamento).'); document.getElementById('m-valorHoraTecnica').focus(); return; }
