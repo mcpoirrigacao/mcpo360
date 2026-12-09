@@ -1473,6 +1473,11 @@ function renderCampos(){
     <div class="field"><label>Coluna da regional</label><input type="text" id="x-reg" value="${escapeHtml(eq.excel.colRegional)}"></div></div></div>`;
   h+=`<div style="display:flex;justify-content:flex-end;"><button class="btn danger small" id="btn-del-equipe" type="button">Excluir equipe</button></div>`;
   body.innerHTML=h;
+  /* no MCPO 360 quem preenche / quem visualiza cada equipe é definido na Central de acessos (quadro "Equipes do FollowUP") */
+  if(_mcpo360()){
+    body.querySelectorAll('[data-mrem],[data-vrem]').forEach(b=>b.style.display='none');
+    ['novo-membro','novo-visual'].forEach(id=>{const x=document.getElementById(id); if(x){ const row=x.closest('.add-row'); if(row) row.outerHTML=`<div class="note" style="margin-top:10px;">Para incluir ou tirar pessoas desta equipe, use a <b>Central de acessos</b> › editar a pessoa › FollowUP semanal › <b>Equipes do FollowUP</b> (Preenche / Visualiza). ${(()=>{try{return _mcpo360().nivel('central')?'<button class="btn primary small" type="button" onclick="window.top.MCPO360.abrir(\'central\')">Abrir a Central de acessos</button>':'';}catch(e){return '';}})()}</div>`; } });
+  }
   // ligações — equipe
   const bind=(id,fn)=>{const el=document.getElementById(id); if(el) el.addEventListener('change',()=>{fn(el);mark();renderCampos();});};
   bind('e-nome',el=>{eq.nome=el.value.trim()||eq.nome;});

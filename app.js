@@ -25,7 +25,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612071745';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612091500';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -481,6 +481,73 @@ function modOpcao(m, sub) {
   const nome = sub ? (m.curto || m.nome) : m.nome;
   return `<div class="mod-op ${v ? 'on' : ''}${sub ? ' sub' : ''}${bloq ? ' bloq' : ''}" ${bloq ? `title="Libere primeiro o ${esc(MOD[m.requer].nome)}"` : ''}><label><input type="checkbox" data-mod="${m.id}" ${v ? 'checked' : ''} ${bloq ? 'disabled' : ''}><span class="nm">${sub ? '↳ ' : ''}${esc(nome)}${sub ? `<span class="req">${bloq ? 'libere o ' + esc(MOD[m.requer].nome) + ' para marcar' : 'aba dentro do ' + esc(MOD[m.requer].nome)}</span>` : ''}</span></label><select data-niv="${m.id}" aria-label="Nível em ${esc(m.nome)}" ${v ? '' : 'disabled'}>${m.niveis.map(n => `<option value="${n}" ${v === n ? 'selected' : ''}>${esc(rotulo(m, n))}</option>`).join('')}</select></div>`;
 }
+/* ---------- FollowUP: equipes (quem preenche / quem visualiza) editadas pela Central ----------
+   A fonte continua sendo followup_dados.json (config.equipes[].membros / .visualizadores): a Central lê e grava lá,
+   com a mesma regra do FollowUP para a linha de quem preenche (nome = parte antes do @). */
+let FU_EQ = null, _fuCarregando = false;
+const fuSemAcento = t => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '');
+const fuNorm = t => fuSemAcento(t).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+const fuSlug = t => fuSemAcento(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
+const fuLow = a => (a || []).map(x => String(x).toLowerCase());
+const fuIntegrada = eq => (eq.tipo || 'manual') !== 'manual';
+async function carregarEquipesFU(forcar) {
+  if (_fuCarregando || (FU_EQ && !forcar)) return; _fuCarregando = true;
+  try {
+    const u = await urlPasta('followup'); if (!u) { FU_EQ = { erro: 'pasta FollowUP não encontrada' }; return; }
+    const r = await lerJson(filho(u, 'followup_dados.json'));
+    if (!r.ok || !r.data || !r.data.config) { FU_EQ = { erro: 'não foi possível ler o FollowUP' }; return; }
+    FU_EQ = { equipes: (r.data.config.equipes || []).map(eq => ({ id: eq.id, nome: eq.nome, integrada: fuIntegrada(eq), membros: fuLow(eq.membros), visualizadores: fuLow(eq.visualizadores) })) };
+  } catch (e) { FU_EQ = { erro: e.message }; } finally { _fuCarregando = false; }
+  if (location.hash === '#central') renderCentral();
+}
+function fuPapelDe(email) { const o = {}; ((FU_EQ && FU_EQ.equipes) || []).forEach(eq => { if (eq.membros.includes(email)) o[eq.id] = 'p'; else if (eq.visualizadores.includes(email)) o[eq.id] = 'v'; }); return o; }
+function htmlEquipesFU() {
+  if (!FORM.mods.followup) return '';
+  if (!FU_EQ || _fuCarregando) { carregarEquipesFU(); return `<div class="fu-eq"><b>Equipes do FollowUP</b> <span class="nota">carregando…</span></div>`; }
+  if (FU_EQ.erro) return `<div class="fu-eq"><b>Equipes do FollowUP</b> <span class="nota">${esc(FU_EQ.erro)}</span></div>`;
+  if (!FORM.fu) FORM.fu = FORM.editando ? fuPapelDe(FORM.email) : {};
+  const nv = FORM.mods.followup;
+  const dica = nv === 'admin' ? 'Admin vê e edita todas as equipes; marque "Preenche" só se a pessoa também tem a própria linha.' : nv === 'visualizador' ? 'Visualizador vê todas as equipes; marque "Preenche" onde a pessoa também lança.' : 'Nível Equipe: a pessoa só vê as equipes marcadas abaixo.';
+  return `<div class="fu-eq"><div class="fu-eq-cab"><b>Equipes do FollowUP</b><span class="nota">${dica}</span></div><div class="fu-eq-grade">${FU_EQ.equipes.map(eq => {
+    const v = FORM.fu[eq.id] || '';
+    return `<label class="fu-eq-item ${v ? 'on' : ''}"><span>${esc(eq.nome)}${eq.integrada ? ' <small>dados do app</small>' : ''}</span><select data-fueq="${esc(eq.id)}"><option value="">—</option>${eq.integrada ? '' : `<option value="p" ${v === 'p' ? 'selected' : ''}>Preenche</option>`}<option value="v" ${v === 'v' ? 'selected' : ''}>Visualiza</option></select></label>`;
+  }).join('')}</div></div>`;
+}
+/* grava em followup_dados.json o que a pessoa preenche/visualiza (com ETag; tenta de novo se alguém salvou junto) */
+async function aplicarEquipesFU(email, alvo) {
+  const u = await urlPasta('followup'); if (!u) return 'pasta FollowUP não encontrada';
+  const url = filho(u, 'followup_dados.json');
+  for (let t = 0; t < 6; t++) {
+    const r = await lerJson(url); if (!r.ok || !r.data || !r.data.config) return 'não foi possível ler o FollowUP';
+    const d = r.data; let mudou = false;
+    (d.config.equipes || []).forEach(eq => {
+      eq.membros = eq.membros || []; eq.visualizadores = eq.visualizadores || []; eq.linhas = eq.linhas || [];
+      const cur = fuLow(eq.membros).includes(email) ? 'p' : fuLow(eq.visualizadores).includes(email) ? 'v' : '';
+      let quer = alvo[eq.id] || ''; if (quer === 'p' && fuIntegrada(eq)) quer = 'v';
+      if (cur === quer) return; mudou = true;
+      const porEmail = !fuIntegrada(eq) && eq.linhasPorEmail !== false;
+      if (cur === 'p') { eq.membros = eq.membros.filter(x => String(x).toLowerCase() !== email); if (porEmail) { const l = eq.linhas.find(x => (x.email || '').toLowerCase() === email); if (l) l.ativo = false; } }
+      if (cur === 'v') eq.visualizadores = eq.visualizadores.filter(x => String(x).toLowerCase() !== email);
+      if (quer === 'v') eq.visualizadores.push(email);
+      if (quer === 'p') {
+        eq.membros.push(email);
+        if (porEmail) {   /* mesma regra do FollowUP (vincularMembro): reaproveita a linha do e-mail ou a linha antiga de mesmo nome */
+          const nome = email.split('@')[0], chave = fuNorm(nome.replace(/[._\-]+/g, ' '));
+          let l = eq.linhas.find(x => (x.email || '').toLowerCase() === email);
+          if (!l) { const c = eq.linhas.filter(x => !x.email && (fuNorm(x.nome) === chave || (fuNorm(x.nome) && chave.startsWith(fuNorm(x.nome) + ' ')))); if (c.length === 1) l = c[0]; }
+          if (!l) { const id = 'l_' + fuSlug(fuNorm(nome)); l = eq.linhas.find(x => x.id === id && !x.email); if (!l) { l = { id, nome: '', regional: '', ativo: true }; eq.linhas.push(l); } }
+          l.email = email; l.nome = nome; l.ativo = true;
+        }
+      }
+    });
+    if (!mudou) return '';
+    const g = await gravarJson(url, d, r.etag);
+    if (g.ok) { FU_EQ = null; return ''; }
+    if (![409, 412].includes(g.status)) return 'sem permissão para gravar no FollowUP (' + g.status + ')';
+    await new Promise(res => setTimeout(res, 400 + Math.random() * 600));
+  }
+  return 'o FollowUP estava sendo salvo por outra pessoa; tente de novo';
+}
 function renderCentral() {
   const el = $('tela-central');
   const us = ACESSOS ? Object.entries(ACESSOS.usuarios).sort((a, b) => a[0].localeCompare(b[0])) : [];
@@ -498,7 +565,8 @@ function renderCentral() {
       <label class="campo">Copiar acessos de<select id="f-copiar"><option value="">—</option>${us.map(([e]) => `<option value="${esc(e)}">${esc(e)}</option>`).join('')}</select></label>
     </div>
     <div class="mods">${todos.filter(m => !m.requer).map(m => { const subs = MODULOS.filter(c => c.requer === m.id); const op = modOpcao(m); return subs.length ? `<div class="mod-grupo ${FORM.mods[m.id] ? 'on' : ''}">${op}${subs.map(c => modOpcao(c, true)).join('')}</div>` : op; }).join('')}</div>
-    <div class="form-linha" style="margin-top:14px;justify-content:space-between"><span class="nota">FollowUP “Equipe”: o que a pessoa preenche ou vê continua definido nas equipes dentro do FollowUP.</span>
+    ${htmlEquipesFU()}
+    <div class="form-linha" style="margin-top:14px;justify-content:space-between"><span class="nota">FollowUP: as equipes que a pessoa preenche ou visualiza ficam no quadro “Equipes do FollowUP” acima (gravado direto no FollowUP).</span>
       <div class="acoes"><button class="btn" id="f-perfil-salvar" type="button">Salvar marcações como perfil</button>${FORM.editando ? '<button class="btn" id="f-cancelar" type="button">Cancelar</button>' : ''}<button class="btn primario" id="f-salvar" type="button">Salvar acesso</button></div></div></div>`;
   h += `<div class="secao"><h2>CRM Comercial · senha da planilha</h2><div class="cartao"><p class="nota" style="margin:0 0 10px">Fica guardada no SharePoint (pasta “${esc(CFG.pastaCrm)}”), com leitura só para quem tem o CRM Comercial liberado. O módulo usa essa senha para carregar a planilha sozinho.</p>
     <div class="form-linha"><label class="campo" style="flex:1 1 280px">Senha da planilha<input type="password" id="crm-senha" autocomplete="new-password" placeholder="${CRM_SENHA_OK ? '•••••••• (já cadastrada — digite para trocar)' : 'digite a senha da planilha'}"></label><button class="btn primario" id="crm-salvar" type="button">Salvar senha</button></div></div></div>`;
@@ -520,6 +588,7 @@ function renderCentral() {
   $('f-perfil').onchange = e => { const p = perfis[+e.target.value]; if (p) { FORM.email = $('f-email').value; FORM.mods = Object.assign({}, p.modulos); ajustarDependencias(FORM.mods); renderCentral(); } };
   $('f-copiar').onchange = e => { const u = ACESSOS && ACESSOS.usuarios[e.target.value]; if (u) { FORM.email = $('f-email').value; FORM.mods = Object.assign({}, u.modulos); ajustarDependencias(FORM.mods); renderCentral(); } };
   $('f-salvar').onclick = salvarForm;
+  document.querySelectorAll('[data-fueq]').forEach(sel => sel.onchange = () => { FORM.fu = FORM.fu || {}; if (sel.value) FORM.fu[sel.dataset.fueq] = sel.value; else delete FORM.fu[sel.dataset.fueq]; sel.closest('.fu-eq-item').classList.toggle('on', !!sel.value); });
   /* busca livre: ao escolher (ou digitar por inteiro) um e-mail já cadastrado, abre o cadastro para editar */
   if (!FORM.editando) {
     const abrirSeCadastrado = () => { const e = $('f-email').value.trim().toLowerCase(); if (ACESSOS && ACESSOS.usuarios[e]) { FORM = { email: e, mods: Object.assign({}, ACESSOS.usuarios[e].modulos), editando: true }; renderCentral(); toast('Editando ' + e + '.'); } };
@@ -569,6 +638,12 @@ async function salvarForm() {
     return [{ txt: antes ? `alterou ${email}: ${resumo(mods)} (antes: ${antes})` : `adicionou ${email}: ${resumo(mods)}` }];
   });
   if (!ok) return;
+  /* equipes do FollowUP: grava só se o quadro foi carregado (sem FollowUP marcado, tira a pessoa de todas as equipes) */
+  if (FU_EQ && !FU_EQ.erro && (FORM.fu || !mods.followup)) {
+    const alvo = mods.followup ? Object.assign({}, FORM.fu) : {};
+    const antes = fuPapelDe(email), mudou = Object.keys(Object.assign({}, antes, alvo)).some(k => (antes[k] || '') !== (alvo[k] || ''));
+    if (mudou) { const nm = {}; FU_EQ.equipes.forEach(x => nm[x.id] = x.nome); const e = await aplicarEquipesFU(email, alvo); if (e) toast('Equipes do FollowUP não foram salvas: ' + e); else await salvarAcessos(() => [{ txt: `equipes do FollowUP de ${email}: ${Object.entries(alvo).map(([k, v]) => (nm[k] || k) + ' (' + (v === 'p' ? 'preenche' : 'visualiza') + ')').join(', ') || 'nenhuma'}` }]); }
+  }
   toast('Acesso salvo. Atualizando as pastas do SharePoint…');
   FORM = { email: '', mods: {}, editando: false }; renderCentral(); renderMenu('central');
   sincronizar({});
@@ -576,7 +651,7 @@ async function salvarForm() {
 async function removerPessoa(email) {
   if (!confirm(`Remover todos os acessos de ${email}? As permissões que o MCPO 360 deu nas pastas do SharePoint também serão retiradas.`)) return;
   const ok = await salvarAcessos(a => { if (!a.usuarios[email]) return false; delete a.usuarios[email]; return [{ txt: `removeu ${email}` }]; });
-  if (ok) { renderCentral(); sincronizar({}); }
+  if (ok) { try { const e = await aplicarEquipesFU(email, {}); if (e) toast('FollowUP: ' + e); } catch (e) {} renderCentral(); sincronizar({}); }
 }
 async function salvarPerfil() {
   if (!Object.keys(FORM.mods).length) { toast('Marque pelo menos um módulo.'); return; }

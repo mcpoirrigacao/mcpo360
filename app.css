@@ -125,3 +125,11 @@ body.menu-fechado .menu-toggle{justify-content:center;padding:8px 0}
 .hist-nav{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}
 .hist-nav span{font-size:13px;color:var(--suave);padding:0 6px}
 .hist-nav .btn:disabled{opacity:.4;cursor:default}
+
+.fu-eq{margin-top:12px;border:1px dashed var(--borda,#d9d0bf);border-radius:10px;padding:10px 12px;background:#fbfaf6}
+.fu-eq-cab{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.fu-eq-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.fu-eq-item{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--borda,#d9d0bf);border-radius:8px;padding:5px 8px;background:#fff;font-size:14px}
+.fu-eq-item.on{border-color:#1f8c33;background:#eef7ef}
+.fu-eq-item small{color:#5f6e62;font-size:11px}
+.fu-eq-item select{font:inherit;font-size:13px;padding:2px 4px}
