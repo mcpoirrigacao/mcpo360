@@ -668,14 +668,14 @@ function loadMsal(){return new Promise((res,rej)=>{if(window.msal){res();return;
       <button class="btn ghost small" id="btn-fechar-modal" type="button">✕ Fechar</button>
     </div>
     <div class="grid">
-      <div class="field"><label>Região</label><select id="m-regiao"></select></div>
+      <div class="field"><label>Região <span style="color:var(--erro,#a3312a)">*</span></label><select id="m-regiao"></select></div>
       <div class="field"><label>Status</label><select id="m-status"></select></div>
-      <div class="field"><label>Tipo</label><select id="m-tipo"></select></div>
+      <div class="field"><label>Tipo <span style="color:var(--erro,#a3312a)">*</span></label><select id="m-tipo"></select></div>
       <div class="field"><label>Nº da OS</label><input type="text" id="m-numeroOS"></div>
       <div class="field"><label>Data Abertura</label><input type="date" id="m-dataAbertura"></div>
       <div class="field"><label>Cliente</label><input type="text" id="m-cliente"></div>
-      <div class="field"><label>Departamento</label><select id="m-departamento"></select></div>
-      <div class="field"><label>Base</label><select id="m-base"></select></div>
+      <div class="field"><label>Departamento <span id="m-dep-obrig" style="color:var(--erro,#a3312a);display:none">* (obrigatório para Interna)</span></label><select id="m-departamento"></select></div>
+      <div class="field"><label>Base <span style="color:var(--erro,#a3312a)">*</span></label><select id="m-base"></select></div>
       <div class="field"><label>Técnico(s)</label><div class="chk-list" id="m-tecnicos"></div></div>
       <div class="field"><label>Quant. de Horas <span class="h3-side" id="m-horas-hint"></span></label><input type="number" step="0.01" min="0" id="m-horas"></div>
       <div class="field"><label>Valor da OS (R$)</label><input type="number" step="0.01" min="0" id="m-valor"></div>
@@ -1723,6 +1723,10 @@ function renderRegistros(){
 /* ---------- modal de criação/edição de OS ---------- */
 let editandoId=null;
 function preencherSelectModal(id, list, atual){ document.getElementById(id).innerHTML=buildOptions(list, atual); }
+/* campos obrigatórios da OS: começam em branco ("— selecione —") */
+const CAMPOS_OBRIG_OS=['m-regiao','m-tipo','m-base','m-departamento'];
+function preencherSelectObrig(id, list, atual){ document.getElementById(id).innerHTML=`<option value="">— selecione —</option>`+(list.length?buildOptions(list, atual):''); }
+function ehTipoInterna(tipo){ return /intern/i.test(tipo||''); }
 function preencherTecnicosModal(list, selecionados){
   const el=document.getElementById('m-tecnicos');
   const sel=selecionados||[];
@@ -1733,18 +1737,19 @@ function preencherTecnicosModal(list, selecionados){
 function lerTecnicosModal(){
   return Array.from(document.querySelectorAll('#m-tecnicos input[type=checkbox]:checked')).map(c=>c.value);
 }
-function departamentoLiberado(tipo){ return state.config.tiposComDepartamento.includes(tipo); }
+function departamentoLiberado(tipo){ return state.config.tiposComDepartamento.includes(tipo) || ehTipoInterna(tipo); }   /* Tipo Interna sempre exige Departamento */
 function atualizarDepartamentoModal(){
   const cfg=state.config;
   const tipo=document.getElementById('m-tipo').value;
   const sel=document.getElementById('m-departamento');
   const liberado=departamentoLiberado(tipo);
   sel.disabled=!liberado;
+  { const o=document.getElementById('m-dep-obrig'); if(o) o.style.display=ehTipoInterna(tipo)?'':'none'; }
   if(!liberado){
     sel.innerHTML=`<option value="">— não se aplica a este Tipo —</option>`;
     sel.dataset.bloqueado='1';
   } else if(sel.dataset.bloqueado==='1'){
-    preencherSelectModal('m-departamento', cfg.departamentos, ''); // volta a mostrar a lista real ao religar
+    preencherSelectObrig('m-departamento', cfg.departamentos, ''); // volta a mostrar a lista real ao religar
     sel.dataset.bloqueado='0';
   }
 }
@@ -1812,14 +1817,14 @@ function lerFormModal(){
 function atualizarSituacaoModal(){ document.getElementById('m-situacao').value = computeSituacao(lerFormModal()); }
 function preencherModal(r){
   const cfg=state.config;
-  preencherSelectModal('m-regiao', cfg.regioes, r.regiao);
+  preencherSelectObrig('m-regiao', cfg.regioes, r.regiao);
   preencherSelectModal('m-status', cfg.statusOS, r.status);
-  preencherSelectModal('m-tipo', cfg.tiposOS, r.tipo);
+  preencherSelectObrig('m-tipo', cfg.tiposOS, r.tipo);
   document.getElementById('m-numeroOS').value = r.numeroOS||'';
   document.getElementById('m-dataAbertura').value = r.dataAbertura||'';
   document.getElementById('m-cliente').value = r.cliente||'';
-  preencherSelectModal('m-departamento', cfg.departamentos, r.departamento);
-  preencherSelectModal('m-base', cfg.bases, r.base);
+  preencherSelectObrig('m-departamento', cfg.departamentos, r.departamento);
+  preencherSelectObrig('m-base', cfg.bases, r.base);
   preencherTecnicosModal(cfg.tecnicos, r.tecnicos||[]);
   document.getElementById('m-horas').value = n(r.horas);
   document.getElementById('m-valor').value = n(r.valor);
@@ -1871,8 +1876,8 @@ function abrirNovaOS(){
   editandoId=null;
   document.getElementById('modal-titulo').textContent='Nova OS';
   preencherModal({
-    regiao:cfg.regioes[0]||'', status:cfg.statusOS[0]||'', tipo:cfg.tiposOS[0]||'',
-    numeroOS:'', dataAbertura:isoStr(new Date()), cliente:'', departamento:cfg.departamentos[0]||'', base:cfg.bases[0]||'', tecnicos:[],
+    regiao:'', status:cfg.statusOS[0]||'', tipo:'',
+    numeroOS:'', dataAbertura:isoStr(new Date()), cliente:'', departamento:'', base:'', tecnicos:[],
     horas:0, valor:0, nfse:'', dataFaturamento:'', formaPagamento:cfg.formasPagamento[0]||'', observacao:''
   });
   document.getElementById('btn-excluir-os').style.display='none';
@@ -1885,6 +1890,7 @@ function fecharModalOS(){ document.getElementById('modal-os').style.display='non
   el.addEventListener('input', atualizarSituacaoModal); el.addEventListener('change', atualizarSituacaoModal);
 });
 document.getElementById('m-tipo').addEventListener('change', atualizarDepartamentoModal);
+CAMPOS_OBRIG_OS.forEach(id=>document.getElementById(id).addEventListener('change', e=>{ if(e.target.value) e.target.style.outline=''; }));
 document.getElementById('m-tecnicos').addEventListener('change', ()=>{ atualizarComissaoHorasModal(); atualizarHorasPorValorHoraTecnica(true); });
 document.getElementById('m-valorHoraTecnica').addEventListener('input', ()=>atualizarHorasPorValorHoraTecnica(true));
 ['m-comissionada','m-dataFaturamento'].forEach(id=>{ const el=document.getElementById(id); el.addEventListener('change', atualizarObrigVHT); el.addEventListener('input', atualizarObrigVHT); });
@@ -1897,6 +1903,10 @@ document.getElementById('btn-fechar-modal').addEventListener('click', fecharModa
 document.getElementById('modal-os').addEventListener('click', e=>{ if(e.target.id==='modal-os') fecharModalOS(); });
 document.getElementById('btn-salvar-os').addEventListener('click', ()=>{
   const dados=lerFormModal();
+  { const falta=[]; const marca=(id,ok)=>{ const el=document.getElementById(id); el.style.outline=ok?'':'2px solid var(--erro, #a3312a)'; if(!ok) falta.push(el); };
+    marca('m-regiao', !!dados.regiao); marca('m-tipo', !!dados.tipo); marca('m-base', !!dados.base);
+    marca('m-departamento', !ehTipoInterna(dados.tipo) || !!dados.departamento);
+    if(falta.length){ toast('Preencha os campos obrigatórios: '+falta.map(el=>el.closest('.field').querySelector('label').textContent.replace('*','').trim()).join(', ')+(ehTipoInterna(dados.tipo)&&!dados.departamento?' (Tipo Interna exige Departamento)':'')+'.'); falta[0].focus(); return; } }
   if(!dados.cliente){ toast('Informe o cliente.'); return; }
   if(!dados.comissionada){ toast('Selecione se a OS é Comissionada (Sim ou Não).'); return; }
   if(dados.comissionada==='Sim' && dados.dataFaturamento && !(dados.valorHoraTecnica>0)){ toast('Informe o Valor Hora Técnica (obrigatório para OS comissionada com Data do Faturamento).'); document.getElementById('m-valorHoraTecnica').focus(); return; }
