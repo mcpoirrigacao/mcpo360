@@ -2295,7 +2295,7 @@ document.getElementById('btn-salvar-params').addEventListener('click', ()=>{
   cfg.comissao.valorHora = n(document.getElementById('p-com-valorhora').value);
   cfg.comissao.percentual = n(document.getElementById('p-com-percentual').value);
   cfg.comissao.tipoReduzido = document.getElementById('p-com-tiporeduzido').value;
-  dirtyConfig.add('situacoes'); dirtyConfig.add('chaveBaixaInterna'); dirtyConfig.add('comissao');
+  dirtyConfig.add('situacoes'); dirtyConfig.add('chaveBaixaInterna'); dirtyConfig.add('comissao'); dirtyConfig.add('metaInterna');
   save(); renderParametros(); renderAll(); toast('Parâmetros salvos.');
 });
 document.getElementById('btn-reset').addEventListener('click', ()=>{
@@ -2502,7 +2502,7 @@ function setSyncStatus(txt,cls){ const el=document.getElementById('sync-status')
 function aplicarLocalSobre(base){
   const res={ config: clone(base.config||state.config), registros: clone(base.registros||{}) };
   dirtyReg.forEach(id=>{ if(state.registros[id]) res.registros[id]=clone(state.registros[id]); else delete res.registros[id]; });
-  ['regioes','statusOS','statusFechados','tiposOS','tiposComDepartamento','tecnicos','departamentos','bases','formasPagamento','metas','situacoes','chaveBaixaInterna','faturamentoHistorico','comissao','tecnicosInfo'].forEach(sec=>{
+  ['regioes','statusOS','statusFechados','tiposOS','tiposComDepartamento','tecnicos','departamentos','bases','formasPagamento','metas','situacoes','chaveBaixaInterna','faturamentoHistorico','comissao','tecnicosInfo','metaInterna'].forEach(sec=>{
     if(dirtyConfig.has(sec)) res.config[sec]=clone(state.config[sec]);
   });
   if(dirtyConfig.has('periodo')){ res.config.periodoInicio=state.config.periodoInicio; res.config.periodoFim=state.config.periodoFim; }
