@@ -384,6 +384,15 @@ function loadMsal(){return new Promise((res,rej)=>{if(window.msal){res();return;
       <div class="card-collapsible-body"><div class="totals-strip" id="strip-reg-kpi"></div></div>
     </div>
 
+    <div class="card collapsible open" id="card-reg-interna">
+      <h3 class="card-toggle"><span><span class="chev">▸</span>OS Interna × Total</span> <span class="h3-side">quanto da produção é baixa interna</span></h3>
+      <div class="card-collapsible-body">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:.82rem;margin-bottom:10px;cursor:pointer;"><input type="checkbox" id="reg-int-50"> considerar só 50% do valor da OS interna (regra de pagamento)</label>
+        <div class="totals-strip" id="strip-reg-interna"></div>
+        <div id="reg-interna-meses"></div>
+      </div>
+    </div>
+
     <div class="block-title">Meta do Mês <span style="font-weight:400;font-size:.8rem;color:var(--texto-suave);">— ritmo redistribuído pelo saldo restante</span></div>
     <div class="totals-strip" id="strip-reg-meta-mes"></div>
 
@@ -1469,6 +1478,40 @@ function renderSelectRegional(){
 }
 document.getElementById('sel-regional').addEventListener('change', e=>{ regionalAtivo=e.target.value||null; renderRegionalAtivo(); });
 
+/* ---------- OS Interna × Total (aba Regional) ----------
+   Total = OS internas (baixa interna) + OS faturadas. Data = Data do Faturamento (ou Abertura, se vazia).
+   OS pendentes e em andamento não entram. Opção de contar só 50% do valor da interna (regra de pagamento). */
+let REG_INT_50=false; try{ REG_INT_50=localStorage.getItem('assist_reg_int50')==='1'; }catch(e){}
+function internaResumo(filtro, de, ate){
+  const cfg=state.config, f=REG_INT_50?0.5:1; const o={qi:0,vi:0,qf:0,vf:0};
+  Object.values(state.registros).forEach(r=>{
+    if(!filtro(r)) return; const d=(r.dataFaturamento||r.dataAbertura||'').trim(); if(!d||d<de||d>ate) return;
+    const s=computeSituacao(r), v=Number(r.valor)||0;
+    if(s===cfg.situacoes.naoAplica){ o.qi++; o.vi+=v*f; } else if(s===cfg.situacoes.faturado){ o.qf++; o.vf+=v; }
+  });
+  o.p=(o.vi+o.vf)?o.vi/(o.vi+o.vf):null; o.pq=(o.qi+o.qf)?o.qi/(o.qi+o.qf):null; return o;
+}
+function renderInternaRegional(nome){
+  const el=document.getElementById('strip-reg-interna'), tb=document.getElementById('reg-interna-meses'); if(!el) return;
+  const cb=document.getElementById('reg-int-50'); cb.checked=REG_INT_50;
+  if(!nome){ el.innerHTML=''; tb.innerHTML=''; return; }
+  const filtro=r=>r.regiao===nome, ref=refDate(), ym=ref.slice(0,7), ano=ref.slice(0,4);
+  const fimMes=isoStr(new Date(+ym.slice(0,4), +ym.slice(5,7), 0));
+  const m=internaResumo(filtro, ym+'-01', fimMes), a=internaResumo(filtro, ano+'-01-01', ano+'-12-31');
+  const nomeMes=new Date(+ym.slice(0,4), +ym.slice(5,7)-1, 1).toLocaleDateString('pt-BR',{month:'long'});
+  const sub=o=>`interna ${brl0(o.vi)} · faturado ${brl0(o.vf)}`;
+  el.innerHTML=
+    tbox('% interna · '+nomeMes, pct(m.p), sub(m), {barPct:(m.p||0)*100, accent:true})+
+    tbox('% interna · ano '+ano, pct(a.p), sub(a), {barPct:(a.p||0)*100, accent:true})+
+    tbox('OS internas · ano', int(a.qi)+' de '+int(a.qi+a.qf), 'em quantidade: '+pct(a.pq)+' das OS', {barPct:(a.pq||0)*100});
+  /* últimos 6 meses até a data de referência */
+  const linhas=[]; for(let k=5;k>=0;k--){ const d=new Date(+ym.slice(0,4), +ym.slice(5,7)-1-k, 1), i=isoStr(d), fim=isoStr(new Date(d.getFullYear(), d.getMonth()+1, 0)); const o=internaResumo(filtro,i,fim); if(o.qi+o.qf) linhas.push([d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.',''), o]); }
+  tb.innerHTML=linhas.length?`<table class="dt" style="margin-top:12px;"><thead><tr><th>Mês</th><th class="num">Interna${REG_INT_50?' (50%)':''}</th><th class="num">Faturado</th><th style="width:38%">% interna no valor</th><th class="num">OS (int./total)</th></tr></thead><tbody>${
+    linhas.map(([n,o])=>`<tr><td>${n}</td><td class="num">${brl0(o.vi)}</td><td class="num">${brl0(o.vf)}</td><td><div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;height:8px;background:#efece4;border-radius:4px;overflow:hidden;"><div style="height:100%;width:${Math.round((o.p||0)*100)}%;background:#c1541c;"></div></div><b style="min-width:48px;text-align:right;">${pct(o.p)}</b></div></td><td class="num">${int(o.qi)} / ${int(o.qi+o.qf)}</td></tr>`).join('')}</tbody></table>
+    <div class="note" style="margin-top:8px;">Total = OS internas (forma de pagamento "${escapeHtml?escapeHtml(state.config.chaveBaixaInterna||''):''}") + OS faturadas, pela Data do Faturamento (ou de Abertura). Pendentes e em andamento não entram.</div>`
+    :'<div style="color:var(--texto-suave);font-size:.85rem;margin-top:10px;">Sem OS internas ou faturadas nos últimos 6 meses.</div>';
+}
+document.addEventListener('change',e=>{ if(e.target&&e.target.id==='reg-int-50'){ REG_INT_50=e.target.checked; try{localStorage.setItem('assist_reg_int50',REG_INT_50?'1':'0');}catch(x){} renderInternaRegional(regionalAtivo); } });
 function renderRegionalAtivo(){
   renderSelectRegional();
   const cfg=state.config, nome=regionalAtivo, ref=refDate();
@@ -1477,6 +1520,7 @@ function renderRegionalAtivo(){
     : 'Nenhuma região cadastrada — adicione uma na aba Parâmetros.';
   if(!nome){
     ['strip-reg-kpi','strip-reg-meta-mes','strip-reg-meta-semana','strip-reg-corrente-kpi'].forEach(id=>document.getElementById(id).innerHTML='');
+    renderInternaRegional('');
     document.getElementById('resumo-meta-mensal-regional').innerHTML='';
     document.getElementById('reg-semana-range').textContent='';
     ['tbl-reg-status','tbl-reg-tipo','tbl-reg-situacao','tbl-reg-tecnico','tbl-reg-aberto-status'].forEach(id=>{
@@ -1489,6 +1533,7 @@ function renderRegionalAtivo(){
   }
   const s=statsFor(r=>r.regiao===nome);
   document.getElementById('strip-reg-kpi').innerHTML = kpiStripHtml(s);
+  renderInternaRegional(nome);
   document.getElementById('strip-reg-meta-mes').innerHTML = metaMesStripHtml(nome, ref);
   document.getElementById('strip-reg-meta-semana').innerHTML = metaSemanaStripHtml(nome, ref);
   document.getElementById('resumo-meta-mensal-regional').innerHTML = resumoMetaMensalRegionalHtml(nome);
