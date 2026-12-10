@@ -32,6 +32,11 @@ Cada pessoa grava um contador por módulo/dia em `MCPO360/uso/<email>.json`. A t
 No registro **MCPO API Github** › Autenticação › Aplicativo de página única, cadastrar:
 `https://mcpoirrigacao.github.io/mcpo360/` (já cadastrado)
 
+## Armazenamento e backup
+
+- Backup mensal: no primeiro login de um admin da Central no mês, os arquivos de dados (.json) de cada pasta são copiados para `Documentos Compartilhados › MCPO360 Backups/AAAA-MM/<módulo>/` (fora das pastas dos módulos; ninguém é convidado nela). O app confere se cada cópia chegou e registra erros em `MCPO360/backup_mensal.json`. Na Central, "Fazer backup agora" refaz o mês.
+- Alerta de 3 MB: admins da Central medem todas as pastas; o admin de um módulo mede as pastas dos módulos em que é admin e recebe o aviso ao entrar. Detalhes em "Armazenamento" na Central.
+
 ## Entrega Técnica (`entregas`)
 
 - Pasta no SharePoint: `Documentos Compartilhados › Entrega Técnica` (criada pela sincronização da Central, se não existir).

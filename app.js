@@ -19,13 +19,14 @@ const CFG = {
   bib: 'Documentos Compartilhados',
   pasta: 'MCPO360',
   pastaCrm: 'MCPO360 CRM Comercial',   // só quem tem CRM Comercial lê (senha da planilha)
+  pastaBackup: 'MCPO360 Backups',      // backup mensal: fora das pastas dos módulos, ninguém é convidado nela
   scopes: ['Files.ReadWrite', 'Sites.ReadWrite.All', 'User.Read'],
 };
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612091755';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612101530';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -378,7 +379,11 @@ let PROGRESSO = '';
 /* ---------------- armazenamento: tamanho dos arquivos + backup mensal ----------------
    - Medição: lista os arquivos de cada pasta (só leitura) e avisa quando um arquivo de dados passa de LIMITE_MB.
    - Backup mensal: uma vez por mês, um administrador da Central copia (cópia feita pelo próprio SharePoint)
-     os arquivos de dados .json de cada pasta para <pasta>/backups/AAAA-MM/. Controle em MCPO360/backup_mensal.json. */
+     os arquivos de dados .json de cada pasta para "MCPO360 Backups/AAAA-MM/<módulo>/" — pasta separada, fora
+     das pastas dos módulos, para quem edita um módulo não apagar o backup. Depois confere se cada cópia chegou.
+     Controle em MCPO360/backup_mensal.json. Backups antigos (<pasta>/backups/AAAA-MM) ficam onde estão.
+   - Alerta de tamanho: admins da Central medem todas as pastas; o admin de um módulo mede as pastas dos módulos
+     em que é admin e também recebe o aviso. */
 const LIMITE_MB = 3;
 const SUB_IGNORAR = /^(backups?|uso|clientes|confirmacoes|convites)$/i;
 let ARMAZ = null, ARMAZ_LENDO = false, BACKUP_INFO = null;
@@ -399,10 +404,12 @@ async function listarArquivos(url, pref, nivel) {
   return out;
 }
 function pastasArmaz() { return [{ id: 'mcpo360', nome: 'MCPO 360 (Central)' }].concat(MODULOS.filter(m => m.pasta).map(m => ({ id: m.id, nome: m.nome }))); }
+/* pastas que este usuário mede: todas para admin da Central; senão, as dos módulos em que é admin */
+function pastasQueMeco() { return ehAdminCentral() ? pastasArmaz() : pastasArmaz().filter(p => MOD[p.id] && MOD[p.id].niveis && NIVEIS[p.id] === MOD[p.id].niveis[0]); }
 async function medirArmazenamento() {
   if (ARMAZ_LENDO) return; ARMAZ_LENDO = true;
   const res = [];
-  for (const p of pastasArmaz()) {
+  for (const p of pastasQueMeco()) {
     try { const u = await urlPasta(p.id); if (!u) { res.push({ ...p, erro: 'pasta não encontrada' }); continue; } res.push({ ...p, arquivos: await listarArquivos(u, '', 0) }); }
     catch (e) { res.push({ ...p, erro: e.message }); }
   }
@@ -416,38 +423,59 @@ async function pastaFilha(paiUrl, nome) {
   const r = await g(filho(paiUrl, nome)); if (!r.ok) throw new Error('ler ' + nome + ': HTTP ' + r.status);
   const j = await r.json(); return { url: `${GRAPH}/drives/${j.parentReference.driveId}/items/${j.id}`, driveId: j.parentReference.driveId, id: j.id };
 }
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+async function nomesNaPasta(url) {
+  const nomes = new Set(); let next = acao(url, 'children') + '?$select=name&$top=999';
+  while (next) { const r = await g(next); if (!r.ok) break; const j = await r.json(); (j.value || []).forEach(it => nomes.add(it.name)); next = j['@odata.nextLink'] || null; }
+  return nomes;
+}
 async function backupMensal(forcar) {
   if (!ehAdminCentral()) return null;
   const mes = mesSP(); const ctrlUrl = filho(await urlPasta('mcpo360'), 'backup_mensal.json');
   const r = await lerJson(ctrlUrl); if (!r.ok) return null;
   const ctrl = Object.assign({ meses: {} }, r.data || {}); BACKUP_INFO = ctrl;
-  if (ctrl.meses[mes] && !forcar) return ctrl;
+  if (ctrl.meses[mes] && ctrl.meses[mes].destino === CFG.pastaBackup && !forcar) return ctrl;   /* mês já feito na pasta separada */
+  await garantirPasta(CFG.pastaBackup); await garantirPasta(CFG.pastaBackup + '/' + mes);
   const pastas = {};
   for (const p of pastasArmaz()) {
-    let ok = 0, erro = 0;
+    let ok = 0, erro = 0; const faltam = [];
     try {
       const u = await urlPasta(p.id); if (!u) continue;
       const arqs = (await listarArquivos(u, '', 0)).filter(a => ehDado(a.nome) && a.id && a.driveId);
       if (!arqs.length) continue;
-      const dest = await pastaFilha((await pastaFilha(u, 'backups')).url, mes);
+      const destCam = CFG.pastaBackup + '/' + mes + '/' + p.id;
+      const destUrl = await garantirPasta(destCam);
+      const dr = await g(destUrl); if (!dr.ok) throw new Error('pasta do backup: HTTP ' + dr.status);
+      const dj = await dr.json(); const dest = { driveId: dj.parentReference.driveId, id: dj.id };
+      const esperados = [];
       for (const a of arqs) {
-        const c = await g(`${GRAPH}/drives/${a.driveId}/items/${a.id}/copy?@microsoft.graph.conflictBehavior=replace`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parentReference: { driveId: dest.driveId, id: dest.id }, name: a.nome.replace(/\//g, '__') }) });
-        if (c.status === 202 || c.ok) ok++; else erro++;
+        const nome = a.nome.replace(/\//g, '__');
+        const c = await g(`${GRAPH}/drives/${a.driveId}/items/${a.id}/copy?@microsoft.graph.conflictBehavior=replace`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parentReference: { driveId: dest.driveId, id: dest.id }, name: nome }) });
+        if (c.status === 202 || c.ok) esperados.push(nome); else { erro++; faltam.push(nome); }
       }
+      /* a cópia do SharePoint é assíncrona: confere na pasta de destino se cada arquivo chegou */
+      let presentes = new Set();
+      for (let t = 0; t < 6 && esperados.length; t++) {
+        await esperar(t ? 2000 : 1500);
+        presentes = await nomesNaPasta(destUrl);
+        if (esperados.every(n => presentes.has(n))) break;
+      }
+      esperados.forEach(n => { if (presentes.has(n)) ok++; else { erro++; faltam.push(n); } });
     } catch (e) { erro++; console.warn('backup', p.id, e); }
-    pastas[p.id] = { arquivos: ok, erros: erro };
+    pastas[p.id] = faltam.length ? { arquivos: ok, erros: erro, faltam: faltam.slice(0, 10) } : { arquivos: ok, erros: erro };
   }
-  ctrl.meses[mes] = { em: new Date().toISOString(), por: emailAtual(), pastas };
+  ctrl.meses[mes] = { em: new Date().toISOString(), por: emailAtual(), destino: CFG.pastaBackup, pastas };
   const w = await gravarJson(ctrlUrl, ctrl, r.etag);
   if (w.ok) BACKUP_INFO = ctrl;
   return ctrl;
 }
 async function rotinaArmazenamento() {
-  if (!ehAdminCentral()) return;
-  try { await backupMensal(); } catch (e) { console.warn('backup mensal', e); }
+  if (!pastasQueMeco().length) return;
+  if (ehAdminCentral()) { try { await backupMensal(); } catch (e) { console.warn('backup mensal', e); } }
   try { await medirArmazenamento(); } catch (e) { console.warn('medição', e); }
   const al = acimaDoLimite();
-  if (al.length) toast(`⚠ ${al.length} arquivo(s) de dados acima de ${LIMITE_MB} MB — veja "Armazenamento" na Central de acessos.`, 9000);
+  if (al.length) toast(`⚠ ${al.length} arquivo(s) de dados acima de ${LIMITE_MB} MB: ${al.slice(0, 2).join('; ')}${al.length > 2 ? '…' : ''}`
+    + (ehAdminCentral() ? ' — veja "Armazenamento" na Central de acessos.' : ' — avise o administrador do MCPO 360.'), 12000);
   if (!$('tela-central').hidden) renderCentral();
 }
 function htmlArmazenamento() {
@@ -455,9 +483,11 @@ function htmlArmazenamento() {
   const ult = bi.length ? BACKUP_INFO.meses[bi[0]] : null;
   const totBk = ult ? Object.values(ult.pastas || {}).reduce((a, x) => a + (x.arquivos || 0), 0) : 0;
   const errBk = ult ? Object.values(ult.pastas || {}).reduce((a, x) => a + (x.erros || 0), 0) : 0;
+  const ondeBk = ult && ult.destino ? `<i>${esc(ult.destino)}/${esc(bi[0])}</i>` : `<i>backups/${esc(bi[0])}</i> de cada pasta`;
+  const faltBk = ult ? Object.entries(ult.pastas || {}).flatMap(([id, x]) => (x.faltam || []).map(n => id + '/' + n)) : [];
   let h = `<div class="secao"><div class="form-linha" style="justify-content:space-between"><h2>Armazenamento</h2><div class="acoes"><button class="btn" id="a-medir" type="button">${ARMAZ_LENDO ? 'Medindo…' : 'Medir agora'}</button><button class="btn" id="a-backup" type="button">Fazer backup agora</button></div></div><div class="cartao">`;
   h += `<p class="nota" style="margin:0 0 10px">Arquivos de dados (.json) acima de <b>${LIMITE_MB} MB</b> ficam em destaque: é o sinal para separar os movimentos por ano naquele módulo. Planilhas de origem (Excel/CSV) só são lidas quando os dados mudam e não entram no alerta. `
-    + (ult ? `Último backup mensal: <b>${esc(bi[0])}</b> em ${esc(new Date(ult.em).toLocaleString('pt-BR'))} por ${esc(ult.por)} — ${totBk} arquivo(s) copiados para <i>backups/${esc(bi[0])}</i> de cada pasta${errBk ? `, <b style="color:var(--erro,#b3261e)">${errBk} erro(s)</b>` : ''}.` : 'Backup mensal: ainda não feito (roda sozinho quando um administrador da Central abre o MCPO 360).') + `</p>`;
+    + (ult ? `Último backup mensal: <b>${esc(bi[0])}</b> em ${esc(new Date(ult.em).toLocaleString('pt-BR'))} por ${esc(ult.por)} — ${totBk} arquivo(s) conferidos em ${ondeBk}${errBk ? `, <b style="color:var(--erro,#b3261e)">${errBk} erro(s)${faltBk.length ? ' (' + esc(faltBk.slice(0, 5).join(', ')) + (faltBk.length > 5 ? '…' : '') + ')' : ''}</b> — clique em Fazer backup agora para tentar de novo` : ''}.` : 'Backup mensal: ainda não feito (roda sozinho quando um administrador da Central abre o MCPO 360).') + `</p>`;
   if (!ARMAZ) h += `<p class="nota">${ARMAZ_LENDO ? 'Medindo as pastas…' : 'Clique em <b>Medir agora</b> para ver o tamanho dos arquivos.'}</p>`;
   else {
     const lim = LIMITE_MB * 1048576;
@@ -916,7 +946,7 @@ async function depoisDoLogin() {
   await carregarAcessos(); recalcular();
   const f = funcoes(); $('quem-papel').textContent = f.includes('MCPO.Admin') ? 'Admin geral · Azure' : ehAdminCentral() ? 'Admin da Central' : meusModulos().length + ' módulo(s)';
   rota();
-  if (ehAdminCentral()) setTimeout(() => rotinaArmazenamento(), 6000);
+  setTimeout(() => rotinaArmazenamento(), 6000);   /* admin da Central: backup + medição; admin de módulo: medição das suas pastas */
 }
 async function iniciar() {
   // janela de login (popup) voltando para cá: só deixa a janela principal ler a resposta
