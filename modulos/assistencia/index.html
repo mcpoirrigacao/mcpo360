@@ -1525,15 +1525,16 @@ function renderInternaRegional(nome){
     :'<div style="color:var(--texto-suave);font-size:.85rem;margin-top:10px;">Sem OS lançadas nos últimos 6 meses.</div>';
 }
 /* ---------- OS Garantia × Total (aba Regional) ----------
-   Garantia = OS com Tipo de OS "Garantia". Total = valor de TODAS as OS geradas no período, pela Data de Abertura
-   (mesma base do quadro de Interna, sem a regra de 50%). */
+   Garantia = OS com Tipo de OS "Garantia". Total = valor das OS geradas no período, pela Data de Abertura, SEM as internas
+   (baixa interna na Forma de Pgto ou Tipo de OS "Interna"), que ficam fora do cálculo. */
 function ehTipoGarantia(tipo){ return /garant/i.test(tipo||''); }
 function garantiaResumo(filtro, de, ate){
   const cfg=state.config; const o={qg:0,vg:0,qo:0,vo:0,qgfat:0,vgfat:0};
   Object.values(state.registros).forEach(r=>{
     if(!filtro(r)) return; const d=(r.dataAbertura||'').trim(); if(!d||d<de||d>ate) return;
-    const v=Number(r.valor)||0;
-    if(ehTipoGarantia(r.tipo)){ o.qg++; o.vg+=v; if(computeSituacao(r)===cfg.situacoes.faturado){ o.qgfat++; o.vgfat+=v; } }
+    const v=Number(r.valor)||0, s=computeSituacao(r);
+    if(s===cfg.situacoes.naoAplica || ehTipoInterna(r.tipo)) return;   /* internas fora do cálculo */
+    if(ehTipoGarantia(r.tipo)){ o.qg++; o.vg+=v; if(s===cfg.situacoes.faturado){ o.qgfat++; o.vgfat+=v; } }
     else { o.qo++; o.vo+=v; }
   });
   o.p=(o.vg+o.vo)?o.vg/(o.vg+o.vo):null; o.pq=(o.qg+o.qo)?o.qg/(o.qg+o.qo):null; return o;
@@ -1547,18 +1548,18 @@ function renderGarantiaRegional(nome){
   const nomeMes=new Date(+ym.slice(0,4), +ym.slice(5,7)-1, 1).toLocaleDateString('pt-BR',{month:'long'});
   const meta=(state.config.metaGarantia!=null&&state.config.metaGarantia!=='')?Number(state.config.metaGarantia)/100:null;
   const acima=p=>meta!=null&&p!=null&&p>meta+1e-9;
-  const sub=o=>`garantia ${brl0(o.vg)} de ${brl0(o.vg+o.vo)} gerados`+(meta!=null?` · meta até ${pct(meta)} ${acima(o.p)?'⚠ acima':'✓'}`:'');
+  const sub=o=>`garantia ${brl0(o.vg)} de ${brl0(o.vg+o.vo)} gerados sem internas`+(meta!=null?` · meta até ${pct(meta)} ${acima(o.p)?'⚠ acima':'✓'}`:'');
   el.innerHTML=
     tbox('% garantia · '+nomeMes, pct(m.p), sub(m), {barPct:(m.p||0)*100, accent:meta==null||acima(m.p)})+
     tbox('% garantia · ano '+ano, pct(a.p), sub(a), {barPct:(a.p||0)*100, accent:meta==null||acima(a.p)})+
-    tbox('OS garantia · ano', int(a.qg)+' de '+int(a.qg+a.qo), 'em quantidade: '+pct(a.pq)+' das OS geradas', {barPct:(a.pq||0)*100});
+    tbox('OS garantia · ano', int(a.qg)+' de '+int(a.qg+a.qo), 'em quantidade: '+pct(a.pq)+' das OS geradas sem internas', {barPct:(a.pq||0)*100});
   const barra=p=>`<div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;height:8px;background:#efece4;border-radius:4px;overflow:hidden;position:relative;"><div style="height:100%;width:${Math.round((p||0)*100)}%;background:${meta!=null&&!acima(p)?'#1f8c33':'#c1541c'};"></div>${meta!=null?`<div title="meta" style="position:absolute;top:-2px;bottom:-2px;left:${meta*100}%;width:2px;background:#03590f;"></div>`:''}</div><b style="min-width:48px;text-align:right;color:${acima(p)?'#a3312a':'inherit'};">${pct(p)}</b></div>`;
   const cels=o=>`<td class="num">${brl0(o.vg)}</td><td class="num">${brl0(o.vgfat)}</td><td class="num">${brl0(o.vg+o.vo)}</td><td>${barra(o.p)}</td><td class="num">${int(o.qg)} / ${int(o.qg+o.qo)}</td>`;
   const linhas=[]; for(let k=5;k>=0;k--){ const d=new Date(+ym.slice(0,4), +ym.slice(5,7)-1-k, 1), i=isoStr(d), fim=isoStr(new Date(d.getFullYear(), d.getMonth()+1, 0)); const o=garantiaResumo(filtro,i,fim); if(o.qg+o.qo) linhas.push([d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.',''), o]); }
-  tb.innerHTML=linhas.length?`<table class="dt" style="margin-top:12px;"><thead><tr><th>Mês</th><th class="num">Garantia</th><th class="num" title="OS de garantia com NFS-e e Data do Faturamento">Garantia faturada</th><th class="num">Total gerado</th><th style="width:38%">% garantia no valor</th><th class="num">OS (gar./total)</th></tr></thead><tbody>${
+  tb.innerHTML=linhas.length?`<table class="dt" style="margin-top:12px;"><thead><tr><th>Mês</th><th class="num">Garantia</th><th class="num" title="OS de garantia com NFS-e e Data do Faturamento">Garantia faturada</th><th class="num" title="todas as OS geradas no mês, menos as internas">Total sem internas</th><th style="width:38%">% garantia no valor</th><th class="num">OS (gar./total)</th></tr></thead><tbody>${
     linhas.map(([n,o])=>`<tr><td>${n}</td>${cels(o)}</tr>`).join('')}</tbody>
     <tfoot><tr style="font-weight:700;background:#f3f1ea;border-top:2px solid var(--azul-escuro);"><td>Total ${ano}</td>${cels(a)}</tr></tfoot></table>
-    <div class="note" style="margin-top:8px;">${meta!=null?`Meta: OS garantia até <b>${pct(meta)}</b> do valor gerado (linha verde na barra; vermelho = acima da meta). `:'Defina a meta de % de OS garantia em Parâmetros › Situação de Faturamento. '}Garantia = OS com Tipo de OS "Garantia", pela Data de Abertura. Garantia faturada = dessas, as que têm NFS-e e Data do Faturamento. Total gerado = valor de todas as OS lançadas no mês pela Data de Abertura (faturadas, internas, pendentes e em andamento), o mesmo total do quadro de Interna.</div>`
+    <div class="note" style="margin-top:8px;">${meta!=null?`Meta: OS garantia até <b>${pct(meta)}</b> do valor gerado (linha verde na barra; vermelho = acima da meta). `:'Defina a meta de % de OS garantia em Parâmetros › Situação de Faturamento. '}Garantia = OS com Tipo de OS "Garantia", pela Data de Abertura. Garantia faturada = dessas, as que têm NFS-e e Data do Faturamento. Total sem internas = valor das OS lançadas no mês pela Data de Abertura (faturadas, pendentes e em andamento), sem as OS internas (forma de pagamento "${escapeHtml(state.config.chaveBaixaInterna||'')}" ou Tipo de OS "Interna"), que ficam fora do percentual.</div>`
     :'<div style="color:var(--texto-suave);font-size:.85rem;margin-top:10px;">Sem OS lançadas nos últimos 6 meses.</div>';
 }
 document.addEventListener('change',e=>{ if(e.target&&e.target.id==='reg-int-50'){ REG_INT_50=e.target.checked; try{localStorage.setItem('assist_reg_int50',REG_INT_50?'1':'0');}catch(x){} renderInternaRegional(regionalAtivo); } });
