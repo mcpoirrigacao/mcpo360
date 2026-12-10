@@ -374,9 +374,9 @@ function loadMsal(){return new Promise((res,rej)=>{if(window.msal){res();return;
     <h2 class="pane-title">Regional</h2>
     <p class="pane-desc" id="regional-desc">Escolha a região para ver os indicadores individualmente. Regiões cadastradas em Parâmetros aparecem aqui automaticamente.</p>
 
-    <div class="field" style="max-width:280px;margin-bottom:16px;">
-      <label for="sel-regional">Região</label>
-      <select id="sel-regional"></select>
+    <div class="field" style="margin-bottom:16px;">
+      <label>Região</label>
+      <div id="sel-regional" style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:6px 0;"></div>
     </div>
 
     <div class="card collapsible" id="card-reg-kpi">
@@ -1005,11 +1005,13 @@ function defaultPeriodo(){
   return [isoStr(first), isoStr(last)];
 }
 
-/* meta total configurada para o Período da Meta (Parâmetros): por região específica, ou soma de todas (regiaoFiltro==null) */
+/* filtro de região: null = todas; texto = uma região; lista = várias regiões marcadas */
+function regiaoNoFiltro(regiao, regiaoFiltro){ return regiaoFiltro==null || (Array.isArray(regiaoFiltro) ? regiaoFiltro.includes(regiao) : regiao===regiaoFiltro); }
+function regioesDoFiltro(regiaoFiltro){ return regiaoFiltro==null ? state.config.regioes : (Array.isArray(regiaoFiltro) ? regiaoFiltro : [regiaoFiltro]); }
+/* meta total configurada para o Período da Meta (Parâmetros): por região específica, várias, ou soma de todas (regiaoFiltro==null) */
 function metaTotalPeriodo(regiaoFiltro){
   const cfg=state.config;
-  if(regiaoFiltro==null) return cfg.regioes.reduce((sum,r)=>sum+n(cfg.metas[r]),0);
-  return n(cfg.metas[regiaoFiltro]);
+  return regioesDoFiltro(regiaoFiltro).reduce((sum,r)=>sum+n(cfg.metas[r]),0);
 }
 function periodoValido(){
   const cfg=state.config;
@@ -1058,7 +1060,7 @@ function somaFaturadoPeriodoOS(aISO, bISO, regiaoFiltro){
   const cfg=state.config;
   let s=0;
   Object.values(state.registros).forEach(r=>{
-    if(regiaoFiltro!=null && r.regiao!==regiaoFiltro) return;
+    if(!regiaoNoFiltro(r.regiao, regiaoFiltro)) return;
     if(computeSituacao(r)!==cfg.situacoes.faturado) return;
     const d=(r.dataFaturamento||'').trim(); if(!d) return;
     if(d<aISO || d>bISO) return;
@@ -1093,7 +1095,7 @@ function mesesDoPeriodo(){
    (bordas do período) sempre usam o cálculo por OS, já que um valor mensal não pode ser fracionado com segurança. */
 function somaFaturadoPeriodo(aISO, bISO, regiaoFiltro){
   const cfg=state.config;
-  const regioesAlvo = regiaoFiltro!=null ? [regiaoFiltro] : cfg.regioes;
+  const regioesAlvo = regioesDoFiltro(regiaoFiltro);
   let total=0;
   regioesAlvo.forEach(regiao=>{
     let dt=D(aISO); const end=D(bISO); let guard=0;
@@ -1161,7 +1163,7 @@ function valorPendenteFaturarPeriodo(regiaoFiltro){
   if(!periodoValido()) return 0;
   let s=0;
   Object.values(state.registros).forEach(r=>{
-    if(regiaoFiltro!=null && r.regiao!==regiaoFiltro) return;
+    if(!regiaoNoFiltro(r.regiao, regiaoFiltro)) return;
     if(computeSituacao(r)!==cfg.situacoes.pendente) return;
     const ab=(r.dataAbertura||'').trim(); if(!ab) return;
     if(ab<cfg.periodoInicio || ab>cfg.periodoFim) return;
@@ -1415,9 +1417,9 @@ function resumoMetaMensalRegionalHtml(regiao){
   let totalMeta=0, totalReal=0;
   const linhas=meses.map(m=>{
     const meta=metaMesBase(regiao, m);
-    const hist=valorHistoricoMes(regiao, m.ym);
-    const real = hist!=null ? hist : somaFaturadoPeriodoOS(m.mA, m.mB, regiao);
-    const origem = hist!=null ? 'hist' : 'os';
+    let real=0, nHist=0; const regs=regioesDoFiltro(regiao);
+    regs.forEach(rg=>{ const hist=valorHistoricoMes(rg, m.ym); if(hist!=null){ real+=hist; nHist++; } else real+=somaFaturadoPeriodoOS(m.mA, m.mB, rg); });
+    const origem = (regs.length && nHist===regs.length) ? 'hist' : 'os';
     totalMeta+=meta; totalReal+=real;
     const p = meta>0 ? real/meta : null;
     return `<tr><td>${escapeHtml(m.label)}</td><td class="num">${brl0(meta)}</td><td class="num">${brl0(real)} <span class="fonte-tag fonte-${origem}">${origem==='hist'?'H':'OS'}</span></td><td class="num">${pct(p)}</td></tr>`;
@@ -1477,16 +1479,36 @@ function renderPainel(){
    RENDER — REGIONAL (uma única aba; a região ativa é escolhida no seletor,
    e cresce automaticamente com as regiões cadastradas em Parâmetros)
    ========================================================================= */
+/* Regiões marcadas na aba Regional (uma, várias ou todas). regionalAtivo = filtro usado nos cálculos:
+   null = todas, texto = uma região, lista = várias; '' = nenhuma marcada. */
+let regionaisMarcadas=null; try{ const v=JSON.parse(localStorage.getItem('assist_reg_sel')||'null'); if(Array.isArray(v)) regionaisMarcadas=v; }catch(e){}
 let regionalAtivo=null;
-function renderSelectRegional(){
+function filtroRegionalAtual(){
   const cfg=state.config;
-  if(!regionalAtivo || !cfg.regioes.includes(regionalAtivo)) regionalAtivo=cfg.regioes[0]||null;
-  const sel=document.getElementById('sel-regional');
-  sel.innerHTML = cfg.regioes.length
-    ? cfg.regioes.map(r=>`<option value="${escapeHtml(r)}" ${r===regionalAtivo?'selected':''}>${escapeHtml(r)}</option>`).join('')
-    : `<option value="">Nenhuma região cadastrada</option>`;
+  if(!cfg.regioes.length) return '';
+  if(regionaisMarcadas==null) regionaisMarcadas=cfg.regioes.slice(0,1);
+  const marc=cfg.regioes.filter(r=>regionaisMarcadas.includes(r));
+  if(!marc.length) return '';
+  if(marc.length===cfg.regioes.length) return cfg.regioes.length===1 ? marc[0] : null;
+  return marc.length===1 ? marc[0] : marc;
 }
-document.getElementById('sel-regional').addEventListener('change', e=>{ regionalAtivo=e.target.value||null; renderRegionalAtivo(); });
+function nomeFiltroRegional(f){ return f==null ? 'todas as regiões' : (Array.isArray(f) ? 'as regiões '+f.map(x=>'"'+x+'"').join(', ') : 'a região "'+f+'"'); }
+function renderSelectRegional(){
+  const cfg=state.config, el=document.getElementById('sel-regional');
+  regionalAtivo=filtroRegionalAtual();
+  if(!cfg.regioes.length){ el.innerHTML='<span style="color:var(--texto-suave)">Nenhuma região cadastrada</span>'; return; }
+  const marc=cfg.regioes.filter(r=>(regionaisMarcadas||[]).includes(r)), todas=marc.length===cfg.regioes.length;
+  const ck=(attr,on,txt,bold)=>`<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:.9rem;${bold?'font-weight:700;':''}"><input type="checkbox" ${attr} ${on?'checked':''}> ${txt}</label>`;
+  el.innerHTML = (cfg.regioes.length>1 ? ck('data-reg-todas', todas, 'Todas', true) : '') +
+    cfg.regioes.map(r=>ck(`data-reg="${escapeHtml(r)}"`, marc.includes(r), escapeHtml(r))).join('');
+}
+document.getElementById('sel-regional').addEventListener('change', e=>{
+  const cfg=state.config, c=e.target; if(!c || c.type!=='checkbox') return;
+  if(c.hasAttribute('data-reg-todas')) regionaisMarcadas = c.checked ? cfg.regioes.slice() : [];
+  else { const r=c.getAttribute('data-reg'); const s=new Set((regionaisMarcadas||[]).filter(x=>cfg.regioes.includes(x))); if(c.checked) s.add(r); else s.delete(r); regionaisMarcadas=cfg.regioes.filter(x=>s.has(x)); }
+  try{ localStorage.setItem('assist_reg_sel', JSON.stringify(regionaisMarcadas)); }catch(x){}
+  renderRegionalAtivo();
+});
 
 /* ---------- OS Interna × Total (aba Regional) ----------
    Total = valor de TODAS as OS geradas (lançadas) no período, pela Data de Abertura — faturadas, internas,
@@ -1504,8 +1526,8 @@ function internaResumo(filtro, de, ate){
 function renderInternaRegional(nome){
   const el=document.getElementById('strip-reg-interna'), tb=document.getElementById('reg-interna-meses'); if(!el) return;
   const cb=document.getElementById('reg-int-50'); cb.checked=REG_INT_50;
-  if(!nome){ el.innerHTML=''; tb.innerHTML=''; return; }
-  const filtro=r=>r.regiao===nome, ref=refDate(), ym=ref.slice(0,7), ano=ref.slice(0,4);
+  if(nome===''){ el.innerHTML=''; tb.innerHTML=''; return; }
+  const filtro=r=>regiaoNoFiltro(r.regiao, nome), ref=refDate(), ym=ref.slice(0,7), ano=ref.slice(0,4);
   const fimMes=isoStr(new Date(+ym.slice(0,4), +ym.slice(5,7), 0));
   const m=internaResumo(filtro, ym+'-01', fimMes), a=internaResumo(filtro, ano+'-01-01', ano+'-12-31');
   const nomeMes=new Date(+ym.slice(0,4), +ym.slice(5,7)-1, 1).toLocaleDateString('pt-BR',{month:'long'});
@@ -1541,8 +1563,8 @@ function garantiaResumo(filtro, de, ate){
 }
 function renderGarantiaRegional(nome){
   const el=document.getElementById('strip-reg-garantia'), tb=document.getElementById('reg-garantia-meses'); if(!el) return;
-  if(!nome){ el.innerHTML=''; tb.innerHTML=''; return; }
-  const filtro=r=>r.regiao===nome, ref=refDate(), ym=ref.slice(0,7), ano=ref.slice(0,4);
+  if(nome===''){ el.innerHTML=''; tb.innerHTML=''; return; }
+  const filtro=r=>regiaoNoFiltro(r.regiao, nome), ref=refDate(), ym=ref.slice(0,7), ano=ref.slice(0,4);
   const fimMes=isoStr(new Date(+ym.slice(0,4), +ym.slice(5,7), 0));
   const m=garantiaResumo(filtro, ym+'-01', fimMes), a=garantiaResumo(filtro, ano+'-01-01', ano+'-12-31');
   const nomeMes=new Date(+ym.slice(0,4), +ym.slice(5,7)-1, 1).toLocaleDateString('pt-BR',{month:'long'});
@@ -1566,10 +1588,11 @@ document.addEventListener('change',e=>{ if(e.target&&e.target.id==='reg-int-50')
 function renderRegionalAtivo(){
   renderSelectRegional();
   const cfg=state.config, nome=regionalAtivo, ref=refDate();
-  document.getElementById('regional-desc').textContent = nome
-    ? `Somente lançamentos da região "${nome}". Os cartões de meta e o filtro semanal seguem a "Data de referência" no topo da página.`
-    : 'Nenhuma região cadastrada — adicione uma na aba Parâmetros.';
-  if(!nome){
+  const naReg=r=>regiaoNoFiltro(r.regiao, nome);
+  document.getElementById('regional-desc').textContent = nome!==''
+    ? `Somente lançamentos d${nome==null?'e ':''}${nomeFiltroRegional(nome)}. Os cartões de meta e o filtro semanal seguem a "Data de referência" no topo da página.`
+    : (cfg.regioes.length ? 'Marque ao menos uma região.' : 'Nenhuma região cadastrada — adicione uma na aba Parâmetros.');
+  if(nome===''){
     ['strip-reg-kpi','strip-reg-meta-mes','strip-reg-meta-semana','strip-reg-corrente-kpi'].forEach(id=>document.getElementById(id).innerHTML='');
     renderInternaRegional('');
     renderGarantiaRegional('');
@@ -1583,7 +1606,7 @@ function renderRegionalAtivo(){
     });
     return;
   }
-  const s=statsFor(r=>r.regiao===nome);
+  const s=statsFor(naReg);
   document.getElementById('strip-reg-kpi').innerHTML = kpiStripHtml(s);
   renderInternaRegional(nome);
   renderGarantiaRegional(nome);
@@ -1602,9 +1625,9 @@ function renderRegionalAtivo(){
      Só "Faturado na Semana" usa a semana de referência (mesma base do "Realizado" da Meta da Semana). */
   const [wA,wB]=weekBounds(ref);
   document.getElementById('reg-semana-range').textContent = `${ddmm(D(wA))} a ${ddmm(D(wB))} de ${D(wB).getFullYear()}`;
-  const sAberto=statsFor(r=>r.regiao===nome && !cfg.statusFechados.includes(r.status));
-  const sPendFat=statsFor(r=>r.regiao===nome && computeSituacao(r)===cfg.situacoes.pendente);
-  const sFatSemana=statsFor(r=>r.regiao===nome && (r.dataFaturamento||'')>=wA && (r.dataFaturamento||'')<=wB);
+  const sAberto=statsFor(r=>naReg(r) && !cfg.statusFechados.includes(r.status));
+  const sPendFat=statsFor(r=>naReg(r) && computeSituacao(r)===cfg.situacoes.pendente);
+  const sFatSemana=statsFor(r=>naReg(r) && (r.dataFaturamento||'')>=wA && (r.dataFaturamento||'')<=wB);
   document.getElementById('strip-reg-corrente-kpi').innerHTML =
     tbox('OS em Aberto', int(sAberto.totalOS), 'tempo corrido') +
     tbox('Valor Pendente de Faturar (R$)', brl(sPendFat.valorTotal), 'tempo corrido', {accent:true}) +
