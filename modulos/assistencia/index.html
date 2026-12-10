@@ -393,6 +393,14 @@ function loadMsal(){return new Promise((res,rej)=>{if(window.msal){res();return;
       </div>
     </div>
 
+    <div class="card collapsible open" id="card-reg-garantia">
+      <h3 class="card-toggle"><span><span class="chev">▸</span>OS Garantia × Total</span> <span class="h3-side">quanto da produção é garantia</span></h3>
+      <div class="card-collapsible-body">
+        <div class="totals-strip" id="strip-reg-garantia"></div>
+        <div id="reg-garantia-meses"></div>
+      </div>
+    </div>
+
     <div class="block-title">Meta do Mês <span style="font-weight:400;font-size:.8rem;color:var(--texto-suave);">— ritmo redistribuído pelo saldo restante</span></div>
     <div class="totals-strip" id="strip-reg-meta-mes"></div>
 
@@ -627,6 +635,7 @@ function loadMsal(){return new Promise((res,rej)=>{if(window.msal){res();return;
         <div class="field"><label>Rótulo "Não se aplica"</label><input type="text" id="p-sit-na"></div>
         <div class="field"><label>Texto em "Forma de Pgto" que marca "não se aplica"</label><input type="text" id="p-chave-interna"></div>
         <div class="field"><label>Meta: OS interna até (% do valor gerado)</label><input type="number" id="p-meta-interna" min="0" max="100" step="1" placeholder="ex: 40 (vazio = sem meta)"></div>
+        <div class="field"><label>Meta: OS garantia até (% do valor gerado)</label><input type="number" id="p-meta-garantia" min="0" max="100" step="1" placeholder="ex: 20 (vazio = sem meta)"></div>
       </div>
       <div class="note">Situação = rótulo "Não se aplica" quando a Forma de Pagamento contém o texto acima (ex.: uso interno / baixa interna). Caso contrário: "Faturado" quando NFS-e e Data do Faturamento estiverem preenchidos; se a OS ainda não está fechada (status que não "Conclui a OS"), mostra "Em Andamento"; só vira "Pendente" quando a OS já está fechada e ainda falta a Data do Faturamento.</div>
     </div>
@@ -1515,6 +1524,43 @@ function renderInternaRegional(nome){
     <div class="note" style="margin-top:8px;">${meta!=null?`Meta: OS interna até <b>${pct(meta)}</b> do valor gerado (linha verde na barra; vermelho = acima da meta). `:'Defina a meta de % de OS interna em Parâmetros › Situação de Faturamento. '}Faturado = OS com NFS-e e Data do Faturamento (sem as internas). Total gerado = valor de todas as OS lançadas no mês pela Data de Abertura (faturadas, internas, pendentes e em andamento) — a diferença entre Total gerado e Interna + Faturado são as OS pendentes e em andamento. Interna = forma de pagamento "${escapeHtml(state.config.chaveBaixaInterna||'')}".${REG_INT_50?' Com 50%, a interna entra pela metade também no total.':''}</div>`
     :'<div style="color:var(--texto-suave);font-size:.85rem;margin-top:10px;">Sem OS lançadas nos últimos 6 meses.</div>';
 }
+/* ---------- OS Garantia × Total (aba Regional) ----------
+   Garantia = OS com Tipo de OS "Garantia". Total = valor de TODAS as OS geradas no período, pela Data de Abertura
+   (mesma base do quadro de Interna, sem a regra de 50%). */
+function ehTipoGarantia(tipo){ return /garant/i.test(tipo||''); }
+function garantiaResumo(filtro, de, ate){
+  const cfg=state.config; const o={qg:0,vg:0,qo:0,vo:0,qgfat:0,vgfat:0};
+  Object.values(state.registros).forEach(r=>{
+    if(!filtro(r)) return; const d=(r.dataAbertura||'').trim(); if(!d||d<de||d>ate) return;
+    const v=Number(r.valor)||0;
+    if(ehTipoGarantia(r.tipo)){ o.qg++; o.vg+=v; if(computeSituacao(r)===cfg.situacoes.faturado){ o.qgfat++; o.vgfat+=v; } }
+    else { o.qo++; o.vo+=v; }
+  });
+  o.p=(o.vg+o.vo)?o.vg/(o.vg+o.vo):null; o.pq=(o.qg+o.qo)?o.qg/(o.qg+o.qo):null; return o;
+}
+function renderGarantiaRegional(nome){
+  const el=document.getElementById('strip-reg-garantia'), tb=document.getElementById('reg-garantia-meses'); if(!el) return;
+  if(!nome){ el.innerHTML=''; tb.innerHTML=''; return; }
+  const filtro=r=>r.regiao===nome, ref=refDate(), ym=ref.slice(0,7), ano=ref.slice(0,4);
+  const fimMes=isoStr(new Date(+ym.slice(0,4), +ym.slice(5,7), 0));
+  const m=garantiaResumo(filtro, ym+'-01', fimMes), a=garantiaResumo(filtro, ano+'-01-01', ano+'-12-31');
+  const nomeMes=new Date(+ym.slice(0,4), +ym.slice(5,7)-1, 1).toLocaleDateString('pt-BR',{month:'long'});
+  const meta=(state.config.metaGarantia!=null&&state.config.metaGarantia!=='')?Number(state.config.metaGarantia)/100:null;
+  const acima=p=>meta!=null&&p!=null&&p>meta+1e-9;
+  const sub=o=>`garantia ${brl0(o.vg)} de ${brl0(o.vg+o.vo)} gerados`+(meta!=null?` · meta até ${pct(meta)} ${acima(o.p)?'⚠ acima':'✓'}`:'');
+  el.innerHTML=
+    tbox('% garantia · '+nomeMes, pct(m.p), sub(m), {barPct:(m.p||0)*100, accent:meta==null||acima(m.p)})+
+    tbox('% garantia · ano '+ano, pct(a.p), sub(a), {barPct:(a.p||0)*100, accent:meta==null||acima(a.p)})+
+    tbox('OS garantia · ano', int(a.qg)+' de '+int(a.qg+a.qo), 'em quantidade: '+pct(a.pq)+' das OS geradas', {barPct:(a.pq||0)*100});
+  const barra=p=>`<div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;height:8px;background:#efece4;border-radius:4px;overflow:hidden;position:relative;"><div style="height:100%;width:${Math.round((p||0)*100)}%;background:${meta!=null&&!acima(p)?'#1f8c33':'#c1541c'};"></div>${meta!=null?`<div title="meta" style="position:absolute;top:-2px;bottom:-2px;left:${meta*100}%;width:2px;background:#03590f;"></div>`:''}</div><b style="min-width:48px;text-align:right;color:${acima(p)?'#a3312a':'inherit'};">${pct(p)}</b></div>`;
+  const cels=o=>`<td class="num">${brl0(o.vg)}</td><td class="num">${brl0(o.vgfat)}</td><td class="num">${brl0(o.vg+o.vo)}</td><td>${barra(o.p)}</td><td class="num">${int(o.qg)} / ${int(o.qg+o.qo)}</td>`;
+  const linhas=[]; for(let k=5;k>=0;k--){ const d=new Date(+ym.slice(0,4), +ym.slice(5,7)-1-k, 1), i=isoStr(d), fim=isoStr(new Date(d.getFullYear(), d.getMonth()+1, 0)); const o=garantiaResumo(filtro,i,fim); if(o.qg+o.qo) linhas.push([d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.',''), o]); }
+  tb.innerHTML=linhas.length?`<table class="dt" style="margin-top:12px;"><thead><tr><th>Mês</th><th class="num">Garantia</th><th class="num" title="OS de garantia com NFS-e e Data do Faturamento">Garantia faturada</th><th class="num">Total gerado</th><th style="width:38%">% garantia no valor</th><th class="num">OS (gar./total)</th></tr></thead><tbody>${
+    linhas.map(([n,o])=>`<tr><td>${n}</td>${cels(o)}</tr>`).join('')}</tbody>
+    <tfoot><tr style="font-weight:700;background:#f3f1ea;border-top:2px solid var(--azul-escuro);"><td>Total ${ano}</td>${cels(a)}</tr></tfoot></table>
+    <div class="note" style="margin-top:8px;">${meta!=null?`Meta: OS garantia até <b>${pct(meta)}</b> do valor gerado (linha verde na barra; vermelho = acima da meta). `:'Defina a meta de % de OS garantia em Parâmetros › Situação de Faturamento. '}Garantia = OS com Tipo de OS "Garantia", pela Data de Abertura. Garantia faturada = dessas, as que têm NFS-e e Data do Faturamento. Total gerado = valor de todas as OS lançadas no mês pela Data de Abertura (faturadas, internas, pendentes e em andamento), o mesmo total do quadro de Interna.</div>`
+    :'<div style="color:var(--texto-suave);font-size:.85rem;margin-top:10px;">Sem OS lançadas nos últimos 6 meses.</div>';
+}
 document.addEventListener('change',e=>{ if(e.target&&e.target.id==='reg-int-50'){ REG_INT_50=e.target.checked; try{localStorage.setItem('assist_reg_int50',REG_INT_50?'1':'0');}catch(x){} renderInternaRegional(regionalAtivo); } });
 function renderRegionalAtivo(){
   renderSelectRegional();
@@ -1525,6 +1571,7 @@ function renderRegionalAtivo(){
   if(!nome){
     ['strip-reg-kpi','strip-reg-meta-mes','strip-reg-meta-semana','strip-reg-corrente-kpi'].forEach(id=>document.getElementById(id).innerHTML='');
     renderInternaRegional('');
+    renderGarantiaRegional('');
     document.getElementById('resumo-meta-mensal-regional').innerHTML='';
     document.getElementById('reg-semana-range').textContent='';
     ['tbl-reg-status','tbl-reg-tipo','tbl-reg-situacao','tbl-reg-tecnico','tbl-reg-aberto-status'].forEach(id=>{
@@ -1538,6 +1585,7 @@ function renderRegionalAtivo(){
   const s=statsFor(r=>r.regiao===nome);
   document.getElementById('strip-reg-kpi').innerHTML = kpiStripHtml(s);
   renderInternaRegional(nome);
+  renderGarantiaRegional(nome);
   document.getElementById('strip-reg-meta-mes').innerHTML = metaMesStripHtml(nome, ref);
   document.getElementById('strip-reg-meta-semana').innerHTML = metaSemanaStripHtml(nome, ref);
   document.getElementById('resumo-meta-mensal-regional').innerHTML = resumoMetaMensalRegionalHtml(nome);
@@ -2124,6 +2172,7 @@ function _renderParametros0(){
   document.getElementById('p-sit-pen').value = cfg.situacoes.pendente;
   document.getElementById('p-sit-na').value = cfg.situacoes.naoAplica;
   document.getElementById('p-meta-interna').value = cfg.metaInterna!=null&&cfg.metaInterna!=='' ? cfg.metaInterna : '';
+  document.getElementById('p-meta-garantia').value = cfg.metaGarantia!=null&&cfg.metaGarantia!=='' ? cfg.metaGarantia : '';
   document.getElementById('p-chave-interna').value = cfg.chaveBaixaInterna;
 
   const alvo=document.getElementById('sp-alvo'); if(alvo) alvo.textContent='SharePoint › '+SP_PASTA;
@@ -2302,11 +2351,12 @@ document.getElementById('btn-salvar-params').addEventListener('click', ()=>{
   cfg.situacoes.pendente = document.getElementById('p-sit-pen').value.trim() || 'Pendente';
   cfg.situacoes.naoAplica = document.getElementById('p-sit-na').value.trim() || 'Não se aplica';
   { const v=document.getElementById('p-meta-interna').value.trim(); cfg.metaInterna = v==='' ? null : Math.max(0,Math.min(100,Number(v)||0)); }
+  { const v=document.getElementById('p-meta-garantia').value.trim(); cfg.metaGarantia = v==='' ? null : Math.max(0,Math.min(100,Number(v)||0)); }
   cfg.chaveBaixaInterna = document.getElementById('p-chave-interna').value.trim();
   cfg.comissao.valorHora = n(document.getElementById('p-com-valorhora').value);
   cfg.comissao.percentual = n(document.getElementById('p-com-percentual').value);
   cfg.comissao.tipoReduzido = document.getElementById('p-com-tiporeduzido').value;
-  dirtyConfig.add('situacoes'); dirtyConfig.add('chaveBaixaInterna'); dirtyConfig.add('comissao'); dirtyConfig.add('metaInterna');
+  dirtyConfig.add('situacoes'); dirtyConfig.add('chaveBaixaInterna'); dirtyConfig.add('comissao'); dirtyConfig.add('metaInterna'); dirtyConfig.add('metaGarantia');
   save(); renderParametros(); renderAll(); toast('Parâmetros salvos.');
 });
 document.getElementById('btn-reset').addEventListener('click', ()=>{
@@ -2513,7 +2563,7 @@ function setSyncStatus(txt,cls){ const el=document.getElementById('sync-status')
 function aplicarLocalSobre(base){
   const res={ config: clone(base.config||state.config), registros: clone(base.registros||{}) };
   dirtyReg.forEach(id=>{ if(state.registros[id]) res.registros[id]=clone(state.registros[id]); else delete res.registros[id]; });
-  ['regioes','statusOS','statusFechados','tiposOS','tiposComDepartamento','tecnicos','departamentos','bases','formasPagamento','metas','situacoes','chaveBaixaInterna','faturamentoHistorico','comissao','tecnicosInfo','metaInterna'].forEach(sec=>{
+  ['regioes','statusOS','statusFechados','tiposOS','tiposComDepartamento','tecnicos','departamentos','bases','formasPagamento','metas','situacoes','chaveBaixaInterna','faturamentoHistorico','comissao','tecnicosInfo','metaInterna','metaGarantia'].forEach(sec=>{
     if(dirtyConfig.has(sec)) res.config[sec]=clone(state.config[sec]);
   });
   if(dirtyConfig.has('periodo')){ res.config.periodoInicio=state.config.periodoInicio; res.config.periodoFim=state.config.periodoFim; }
