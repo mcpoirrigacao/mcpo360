@@ -370,7 +370,7 @@ tr.grp .pbar{max-width:320px;margin-top:5px;}
     <div class="kpis" id="kpis"></div>
     <div class="resumo-linha" id="resumo-linha"></div>
     <div class="flt">
-      <input type="search" id="q-busca" placeholder="Buscar cliente, fazenda, obra ou número…">
+      <input type="search" id="q-busca" placeholder="Buscar cliente, fazenda, obra, número ou ID…">
       <select id="q-consultor"></select>
       <select id="q-prazo"><option value="">Todos os prazos</option><option value="atrasada">Só atrasadas</option><option value="atencao">Só em atenção</option><option value="div">Só com divergência</option></select>
       <label class="chk" id="q-conc-wrap" style="display:inline-flex;"><input type="checkbox" id="q-concluidos"> Mostrar concluídos</label><div class="vis-switch" id="vis-switch"><button type="button" data-v="raias" class="on">☷ Por obra</button><button type="button" data-v="quadro">▦ Por lote</button><button type="button" data-v="lista">☰ Lista</button></div>
@@ -678,7 +678,7 @@ function obrasLigadas(){const s=new Set();live('entregas').forEach(e=>{if(e.obra
 function pendenciasObras(){
   const lig=obrasLigadas();const corte=state.config.corteObras||'';
   return OBRAS.filter(o=>o&&o.obraId&&o.concluida!==false&&!lig.has(o.obraId)&&!getRec('ignoradas',o.obraId)&&(!corte||!o.dataConclusao||o.dataConclusao>=corte))
-    .map(o=>({id:'obra:'+o.obraId,virtual:true,obraId:o.obraId,cliente:o.cliente||'(cliente sem nome)',fazenda:'',obra:o.obra||'',dataConclusaoObra:o.dataConclusao||'',itens:[],itensTxt:[o.qtdLances?o.qtdLances+' lances':'',o.qtdBombeamentos?o.qtdBombeamentos+' bombeamento(s)':''].filter(Boolean).join(' · '),tecnicos:o.tecnicos||[],codProjetos:o.codProjetos||[],regional:o.regional||''}));
+    .map(o=>({id:'obra:'+o.obraId,virtual:true,obraId:o.obraId,cliente:o.cliente||'(cliente sem nome)',fazenda:'',obra:o.obra||'',dataConclusaoObra:o.dataConclusao||'',itens:[],itensTxt:[o.qtdLances?o.qtdLances+' lances':'',o.qtdBombeamentos?o.qtdBombeamentos+' bombeamento(s)':''].filter(Boolean).join(' · '),tecnicos:o.tecnicos||[],codProjetos:o.codProjetos||[],regional:o.regional||'',orcamentoId:o.orcamentoId||''}));
 }
 function obraPorId(id){return OBRAS.find(o=>o.obraId===id)||null;}
 
@@ -752,7 +752,9 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>irAba(b.datas
 let VISAO=(()=>{try{const v=localStorage.getItem(STORE_KEY+'-vis2');return ['raias','quadro','lista'].includes(v)?v:'raias';}catch(e){return 'raias';}})();
 let FILTRO_ETAPA='',FILTRO_KPI='';const COL_ABERTA={};
 function todasComVirtuais(){return [...live('entregas'),...pendenciasObras()];}
-function bateBusca(e,q){if(!q)return true;const k=chave(q);return chave([e.numero,e.cliente,e.fazenda,e.obra,itensResumo(e),e.consultor].join(' ')).includes(k);}
+function normOrcId(v){return String(v||'').toUpperCase().replace(/^ID\s*-?\s*/,'').replace(/[^0-9A-Z]/g,'');}
+function orcIdDe(e){const o=e&&e.obraId?obraPorId(e.obraId):null;return normOrcId((e&&e.orcamentoId)||(o&&o.orcamentoId)||'');}
+function bateBusca(e,q){if(!q)return true;const k=chave(q);return chave([e.numero,e.cliente,e.fazenda,e.obra,itensResumo(e),e.consultor,orcIdDe(e)].join(' ')).includes(k);}
 function filtradasQuadro(){
   const q=$('q-busca').value,c=$('q-consultor').value,p=$('q-prazo').value;
   return todasComVirtuais().filter(e=>{
@@ -789,7 +791,7 @@ function cardHtml(e){
   const acao=ETAPA[et].acao;const nAnx=(e.anexos||[]).length;
   const sub=[e.obra||e.fazenda,rotuloLote(e),itensResumo(e),textoPend(e)?'falta: '+textoPend(e):''].filter(Boolean).join(' · ');
   return `<div class="etc p-${pr.st}${div?' div':''}${e.virtual?' virtual':''}" data-card="${esc(e.id)}">
-    <div class="bdgs">${bdgPrazo(pr)}${div?'<span class="bdg div">Divergência</span>':''}${bdgsExtra(e)}${e.virtual||e.obraId?'<span class="bdg montagem">Montagem</span>':''}</div>
+    <div class="bdgs">${bdgPrazo(pr)}${div?'<span class="bdg div">Divergência</span>':''}${bdgsExtra(e)}${e.virtual||e.obraId?'<span class="bdg montagem">Montagem</span>':''}${orcIdDe(e)?`<span class="bdg" style="font-family:monospace;" title="ID do orçamento">ID ${orcIdDe(e)}</span>`:''}</div>
     <div class="tt">${esc(e.cliente)}</div>
     ${sub?`<div class="sb">${esc(sub)}</div>`:''}
     <div class="sb">${e.consultor?'👤 '+esc(e.consultor):'<span style="color:var(--ferrugem)">sem consultor</span>'}${e.numero?' · '+esc(e.numero):''}${e.virtual&&e.dataConclusaoObra?' · obra concluída '+fmtDc(e.dataConclusaoObra):''}</div>
@@ -1134,6 +1136,7 @@ function abrirEntrega(id,preset){
   <div class="lbl-sec">Obra da montagem <span class="muted" style="text-transform:none;font-weight:400;">(ligação com o módulo Obras)</span></div>
   <div class="obra-pick" id="m-obra-pick">${dis?'':`<input type="search" id="m-obra-busca" placeholder="Buscar obra por cliente, obra ou cód. projeto…" autocomplete="off"><div class="obra-res" id="m-obra-res"></div>`}<div id="m-obra-sel"></div></div>
   <div id="m-grupo-wrap"></div>
+  <div class="grid" style="margin-top:8px;">${fld('m-orcid','ID do Orçamento <span class="muted" style="font-weight:400;">(vem da obra; pode digitar)</span>',orcIdDe(e),{ph:'ex: CHKZUQM',dis})}</div>
   <div class="lbl-sec">Equipamentos ${e.itensTxt?`<span class="muted" style="text-transform:none;font-weight:400;">(planilha: “${esc(e.itensTxt)}”)</span>`:''}</div>
   <div class="itens-ed" id="m-itens"></div>
   ${pode?'<button class="btn ghost tiny" id="m-add-item" type="button" style="margin-top:6px;">+ equipamento</button>':''}
@@ -1175,7 +1178,7 @@ function renderObraRes(q){
   const el=$('m-obra-res');if(!el)return;
   if(!OBRAS.length){el.innerHTML='<div class="obra-vazio">A lista de obras ainda não foi gravada pelo módulo Obras (um admin do Obras precisa abrir o módulo).</div>';return;}
   const k=chave(q);const lig=obrasLigadas();
-  const L=OBRAS.filter(o=>!k||chave([o.cliente,o.obra,(o.codProjetos||[]).join(' ')].join(' ')).includes(k))
+  const L=OBRAS.filter(o=>!k||chave([o.cliente,o.obra,(o.codProjetos||[]).join(' '),o.orcamentoId||''].join(' ')).includes(k))
     .sort((a,b)=>(b.concluida!==false)-(a.concluida!==false)||String(b.dataConclusao||b.dataNegociacao||'').localeCompare(String(a.dataConclusao||a.dataNegociacao||''))).slice(0,40);
   el.innerHTML=L.map(o=>`<button type="button" class="obra-op" data-ob="${esc(o.obraId)}"><b>${esc(o.cliente)}</b> — ${esc(o.obra)}${lig.has(o.obraId)&&o.obraId!==EDIT.e.obraId?' <span class="bdg etapa">já tem ET</span>':''}${o.concluida===false?' <span class="bdg semprev">em andamento</span>':''}<small>${obraLinhaInfo(o)}</small></button>`).join('')||'<div class="obra-vazio">Nenhuma obra encontrada.</div>';
   el.querySelectorAll('[data-ob]').forEach(b=>b.onclick=()=>{escolherObra(b.dataset.ob);});
@@ -1183,7 +1186,7 @@ function renderObraRes(q){
 function fecharObraRes(ev){const p=$('m-obra-pick');if(!p){document.removeEventListener('mousedown',fecharObraRes);return;}if(!p.contains(ev.target)){const r=$('m-obra-res');if(r)r.innerHTML='';}}
 function escolherObra(id){
   if(!EDIT)return;EDIT.e.obraId=id;const o=obraPorId(id);
-  if(o){EDIT.e.obra=o.obra;if(!val('m-cliente'))$('m-cliente').value=o.cliente;}
+  if(o){EDIT.e.obra=o.obra;if(!val('m-cliente'))$('m-cliente').value=o.cliente;const oi=$('m-orcid');if(oi&&o.orcamentoId)oi.value=o.orcamentoId;}
   const r=$('m-obra-res');if(r)r.innerHTML='';const bx=$('m-obra-busca');if(bx)bx.value='';renderObraSel();
 }
 function renderGrupoSel(){
@@ -1243,6 +1246,7 @@ function lerForm(e){
   { const sel=$('m-grupo');let gid=e.obraId?'':(sel?sel.value:(EDIT.e.grupoId||''));if(gid==='__novo')gid=EDIT.e.grupoId||'';const nat='cf:'+chave(e.cliente)+'|'+chave(e.fazenda);e.grupoId=(!gid||gid===nat)?'':gid; }
   e.inicio=$('m-inicio').value;e.termino=$('m-termino').value;e.emailFabrica=$('m-email').value;e.aprovacao=$('m-aprovacao').value;e.pagamento=$('m-pagamento').value;
   e.valor=val('m-valor');e.nf=val('m-nf');e.obs=$('m-obs').value.trim();
+  { const oi=$('m-orcid'); if(oi){ const v=normOrcId(oi.value); const o=e.obraId?obraPorId(e.obraId):null; e.orcamentoId=v||(o&&o.orcamentoId)||''; } }
   const ativa=$('m-div').checked,mot=val('m-div-motivo');const antes=e.divergencia||{ativa:false};
   e.divergencia={ativa,motivo:mot,desde:ativa?(antes.ativa?antes.desde:hojeISO()):'',resolvidaEm:!ativa&&antes.ativa?hojeISO():(antes.resolvidaEm||'')};
   return e;

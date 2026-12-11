@@ -1714,6 +1714,7 @@ const ESQUEMAS={
   obra:{titulo:'Obra',campos:[
     {chave:'clienteId',label:'Cliente',tipo:'clienteSelect',obrigatorio:true},
     {chave:'nome',label:'Nome da Obra',tipo:'text',obrigatorio:true},
+    {chave:'orcamentoId',label:'ID do Orçamento',tipo:'text'},
     {chave:'codProjetos',label:'Cód. Projeto',tipo:'codProjetos'},
 
     {chave:'dataInicio',label:'Data de Início',tipo:'date',secaoAntes:'Cronograma'},
@@ -2328,6 +2329,7 @@ document.getElementById('btn-salvar-registro').addEventListener('click',async()=
   const esquema=ESQUEMAS[modalEntidade];
   const campos=coletarCampos(modalEntidade);
   const statusEl=document.getElementById('status-modal-registro');
+  if(modalEntidade==='obra'&&'orcamentoId' in campos){ campos.orcamentoId=normOrcId(campos.orcamentoId); const dup=campos.orcamentoId&&obras.find(o=>o.id!==modalEditandoId&&normOrcId(o.orcamentoId)===campos.orcamentoId); if(dup&&!await confirmarAcao(`O ID ${campos.orcamentoId} já está na obra "${dup.nome}". Usar o mesmo ID nesta obra também?`)) return; }
   const faltando=esquema.campos.filter(c=>c.obrigatorio&&!campos[c.chave]);
   if(faltando.length){statusEl.textContent='⚠ preencha: '+faltando.map(c=>c.label).join(', ');return;}
   statusEl.textContent='⏳ salvando…';
@@ -2394,7 +2396,7 @@ async function exportarObrasEntregas(){
     const itens=obras.map(o=>{
       const c=clientes.find(x=>x.id===o.clienteId)||{};
       const tecs=Array.from(new Set(alocacoes.filter(a=>a.obraId===o.id).map(a=>{const t=tecnicos.find(x=>x.id===a.tecnicoId);return t?t.nome:'';}).filter(Boolean)));
-      return {obraId:o.id,clienteId:o.clienteId||'',cliente:c.nome||'',regional:c.regional||'',obra:o.nome||'',codProjetos:normalizarCodProjetos(o.codProjetos),qtdLances:n(o.qtdLances),qtdBombeamentos:n(o.qtdBombeamentos),qtdPivos:(o.qtdPivos!==undefined&&o.qtdPivos!==null&&o.qtdPivos!=='')?n(o.qtdPivos):n((o.tarefas||{})['ELET-000']),concluida:!!o.concluida,dataNegociacao:o.dataNegociacao||'',dataEntregaMaterial:o.dataEntregaMaterial||'',dataInicio:o.dataInicio||'',dataConclusao:o.concluida?(o.dataConclusao||''):'',tecnicos:tecs};
+      return {obraId:o.id,orcamentoId:normOrcId(o.orcamentoId),clienteId:o.clienteId||'',cliente:c.nome||'',regional:c.regional||'',obra:o.nome||'',codProjetos:normalizarCodProjetos(o.codProjetos),qtdLances:n(o.qtdLances),qtdBombeamentos:n(o.qtdBombeamentos),qtdPivos:(o.qtdPivos!==undefined&&o.qtdPivos!==null&&o.qtdPivos!=='')?n(o.qtdPivos):n((o.tarefas||{})['ELET-000']),concluida:!!o.concluida,dataNegociacao:o.dataNegociacao||'',dataEntregaMaterial:o.dataEntregaMaterial||'',dataInicio:o.dataInicio||'',dataConclusao:o.concluida?(o.dataConclusao||''):'',tecnicos:tecs};
     }).sort((a,b)=>String(a.obraId).localeCompare(String(b.obraId)));
     const corpo=JSON.stringify(itens);let h=0;for(let i=0;i<corpo.length;i++)h=(h*31+corpo.charCodeAt(i))|0;
     if(h===_etHash)return;
@@ -2490,6 +2492,26 @@ async function getSiteId(){if(_siteId)return _siteId;const t=await getGraphToken
 async function spDriveUrl(fp){const s=await getSiteId();if(!s)return null;return `https://graph.microsoft.com/v1.0/sites/${s}/drive/root:${spEncodePath(fp)}`;}
 async function getGraphToken(){if(!msalInstance||!msAccount)return null;try{const r=await msalInstance.acquireTokenSilent({scopes:GRAPH_SCOPES,account:msAccount});return r.accessToken;}catch(e){try{const r=await msalInstance.acquireTokenPopup({scopes:GRAPH_SCOPES});return r.accessToken;}catch(e2){return null;}}}
 
+/* ==================== ID DO ORÇAMENTO (mesmo código de 7 caracteres da Orçamentação) ==================== */
+const ORC_ID_ALFA='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+function orcIdDe(id){ let h1=0x811c9dc5, h2=0x01000193; const t=String(id||''); for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); h1=Math.imul(h1^c,16777619)>>>0; h2=Math.imul(h2^(c*31),2246822519)>>>0; } let x=h1, y=h2, o=''; for(let i=0;i<7;i++){ o+=ORC_ID_ALFA[(i<4?x:y)%32]; if(i<4) x=Math.floor(x/32); else y=Math.floor(y/32); } return o; }
+function orcIdDoRegistro(r){ return String((r&&r.data&&r.data.codigo)||(r&&r.codigo)||orcIdDe(r&&r.id)).toUpperCase(); }
+function normOrcId(v){ return String(v||'').toUpperCase().replace(/^ID\s*-?\s*/,'').replace(/[^0-9A-Z]/g,''); }
+function obraPorOrcId(cod){ cod=normOrcId(cod); return cod?obras.find(o=>normOrcId(o.orcamentoId)===cod)||null:null; }
+/* mais recente primeiro, entre as versões salvas do mesmo ID */
+function orcamentoPorId(cod){ cod=normOrcId(cod); if(!cod||!orcamentosCache) return null; return orcamentosCache.filter(x=>orcIdDoRegistro(x.registro)===cod).sort((a,b)=>dataRegistroOrcamento(b.registro)-dataRegistroOrcamento(a.registro))[0]||null; }
+/* atualiza uma obra já cadastrada com o orçamento (re-importação pelo ID) */
+function atualizarObraComOrcamento(obra,registro){
+  const m=mapearOrcamentoParaObra(registro);
+  obra.orcamentoId=orcIdDoRegistro(registro);
+  obra.valorNegociado=m.valorNegociado; if(m.dataNegociacao) obra.dataNegociacao=m.dataNegociacao;
+  if(m.prazoDias) obra.prazoDias=m.prazoDias;
+  if(m.margemOrcada) obra.margemOrcada=m.margemOrcada;
+  obra.precosImportados=m.precosImportados; obra.tarefas=m.tarefas;
+  ['qtdLances','qtdBombeamentos','adutora','qtdPivos'].forEach(k=>{ if(m[k]!=null) obra[k]=m[k]; });
+  aplicarOrcamentoNaObra(obra,registro);
+  obra.orcamentoAtualizadoEm=new Date().toISOString();
+}
 /* ==================== IMPORTAR DE ORÇAMENTO (leitura da pasta Historico_montagem) ==================== */
 async function listarArquivosOrcamentos(){
   const t=await getGraphToken(),s=await getSiteId();
@@ -2539,7 +2561,7 @@ function buscarOrcamentos(termo){
   const q=termo.toLowerCase();
   return orcamentosCache.filter(x=>{
     const info=(x.registro.data&&x.registro.data.info)||{};
-    return (info.cliente||'').toLowerCase().includes(q)||(info.obra||'').toLowerCase().includes(q);
+    return (info.cliente||'').toLowerCase().includes(q)||(info.obra||'').toLowerCase().includes(q)||orcIdDoRegistro(x.registro).toLowerCase().includes(normOrcId(termo).toLowerCase()||'\u0000');
   });
 }
 function mapearOrcamentoParaObra(registro){
@@ -2986,7 +3008,7 @@ document.getElementById('inp-busca-orcamento').addEventListener('input',e=>{
   cont.innerHTML=resultados.map((x,i)=>{
     const info=(x.registro.data&&x.registro.data.info)||{};
     return `<div data-idx-orc="${i}" style="cursor:pointer;padding:8px 0;border-bottom:1px solid var(--areia-escura);">
-      <div style="font-weight:600;font-size:.85rem;">${escapeHtml(info.cliente||'(sem cliente)')} — ${escapeHtml(info.obra||'(sem obra)')}</div>
+      <div style="font-weight:600;font-size:.85rem;">${escapeHtml(info.cliente||'(sem cliente)')} — ${escapeHtml(info.obra||'(sem obra)')} <span class="reg R2" style="font-family:monospace;">ID - ${orcIdDoRegistro(x.registro)}</span>${obraPorOrcId(orcIdDoRegistro(x.registro))?' <span class="reg R1">já importado</span>':''}</div>
       <div style="font-size:.74rem;color:var(--texto-suave);">${brl(n(x.registro.valorFinal))} · ${x.registro.savedAt?new Date(x.registro.savedAt).toLocaleDateString('pt-BR'):'—'} · arquivo: ${escapeHtml(x.arquivo)}</div>
     </div>`;
   }).join('');
@@ -2994,6 +3016,7 @@ document.getElementById('inp-busca-orcamento').addEventListener('input',e=>{
 });
 function mostrarPreviewOrcamento(item){
   const mapa=mapearOrcamentoParaObra(item.registro);
+  const codOrc=orcIdDoRegistro(item.registro), obraComId=obraPorOrcId(codOrc);
   const clienteExistente=clientes.find(c=>normNome(c.nome)===normNome(mapa.nomeCliente));
   const calc=calcularPremiacaoDados(mapa.tarefas,mapa.precosImportados);
   const prev=document.getElementById('preview-orcamento');
@@ -3007,6 +3030,7 @@ function mostrarPreviewOrcamento(item){
     <div style="font-size:.78rem;text-transform:uppercase;color:var(--texto-suave);font-weight:700;margin-bottom:8px;">Prévia — confira antes de usar</div>
     <div style="font-size:.85rem;line-height:1.8;">
       <b>Cliente:</b> ${escapeHtml(mapa.nomeCliente||'—')} ${mapa.nomeCliente?(clienteExistente?'<span class="reg R1">já cadastrado</span>':'<span class="reg R2">novo — será criado</span>'):''}<br>
+      <b>ID do orçamento:</b> <span style="font-family:monospace;font-weight:700;">${codOrc}</span><br>
       <b>Obra:</b> ${escapeHtml(mapa.nomeObra)}<br>
       <b>Valor Negociado:</b> ${brl(mapa.valorNegociado)}${mapa.dataNegociacao?` (${fmtData(mapa.dataNegociacao)})`:''}${mapa.prazoDias?` · <b>Prazo:</b> ${int(mapa.prazoDias)} dias${mapa.prazoEstimadoAutomaticamente?' <span class="reg R2">estimado pelo TMO</span>':''}`:''}<br>
       <b>Observações da obra (sugeridas):</b> <span style="white-space:pre-wrap;">${escapeHtml(mapa.descricao)}</span><br>
@@ -3018,7 +3042,9 @@ function mostrarPreviewOrcamento(item){
     </div>
     ${seletorCliente}
     <p class="nota" style="margin:10px 0;">Categoria não vem do orçamento — preencha depois de abrir o cadastro. Lances/Bombeamentos/Adutora/Pivôs vêm sugeridos das tarefas — pode ajustar à mão depois. O TMO/premiação usa a tabela de Tarefas de Montagem de Parâmetros.</p>
-    <button class="btn primary small" id="btn-usar-orcamento" type="button">Usar estes dados</button>
+    ${obraComId?`<div class="note" style="margin:8px 0;border-left-color:var(--ferrugem);">Este orçamento (ID <b>${codOrc}</b>) já foi importado na obra <b>${escapeHtml((clientePorId(obraComId.clienteId)||{}).nome||'')} — ${escapeHtml(obraComId.nome||'')}</b>. Use <b>Atualizar a obra existente</b> para trazer os valores, tarefas, prazo, margem e observações deste orçamento para ela (Cliente, nome, datas, equipe e lançamentos ficam como estão).</div>
+    <button class="btn primary small" id="btn-atualizar-obra-orc" type="button">Atualizar a obra existente</button> `:''}
+    <button class="btn ${obraComId?'ghost':'primary'} small" id="btn-usar-orcamento" type="button">${obraComId?'Criar outra obra mesmo assim':'Usar estes dados'}</button>
     <span id="status-usar-orcamento" style="font-size:.78rem;color:var(--texto-suave);margin-left:8px;"></span>
   `;
   prev.style.display='block';
@@ -3027,6 +3053,20 @@ function mostrarPreviewOrcamento(item){
   if(selExistenteEl&&blocoRegional){
     selExistenteEl.addEventListener('change',()=>{blocoRegional.style.display=selExistenteEl.value?'none':'';});
   }
+  const btnAtu=document.getElementById('btn-atualizar-obra-orc');
+  if(btnAtu) btnAtu.addEventListener('click',async()=>{
+    const statusEl=document.getElementById('status-usar-orcamento');
+    if(!await confirmarAcao(`Atualizar a obra "${obraComId.nome}" com o orçamento ${codOrc}? Valor negociado, prazo, tarefas, preços, margem e quantidades serão substituídos pelos do orçamento.`))return;
+    statusEl.textContent='⏳ atualizando…';
+    const copia=JSON.parse(JSON.stringify(obraComId));
+    atualizarObraComOrcamento(obraComId,item.registro);
+    const ok=await salvarColecao('obras');
+    if(!ok){ Object.keys(obraComId).forEach(k=>delete obraComId[k]); Object.assign(obraComId,copia); statusEl.textContent='⚠ não foi possível salvar. Tente de novo.'; return; }
+    saveCache(); renderAll();
+    document.getElementById('overlay-importar-orcamento').style.display='none';
+    toast('Obra atualizada com o orçamento '+codOrc+'.');
+    abrirModal('obra',obraComId.id);
+  });
   document.getElementById('btn-usar-orcamento').addEventListener('click',async()=>{
     const statusEl=document.getElementById('status-usar-orcamento');
     let cliente=clienteExistente;
@@ -3046,7 +3086,7 @@ function mostrarPreviewOrcamento(item){
       saveCache();
     }
     document.getElementById('overlay-importar-orcamento').style.display='none';
-    abrirModal('obra',null,{clienteId:cliente?cliente.id:'',nome:mapa.nomeObra,valorNegociado:mapa.valorNegociado,dataNegociacao:mapa.dataNegociacao,prazoDias:mapa.prazoDias,descricao:mapa.descricao,margemOrcada:mapa.margemOrcada,tarefas:mapa.tarefas,precosImportados:mapa.precosImportados,qtdLances:mapa.qtdLances,qtdBombeamentos:mapa.qtdBombeamentos,adutora:mapa.adutora,qtdPivos:mapa.qtdPivos});
+    abrirModal('obra',null,{orcamentoId:codOrc,clienteId:cliente?cliente.id:'',nome:mapa.nomeObra,valorNegociado:mapa.valorNegociado,dataNegociacao:mapa.dataNegociacao,prazoDias:mapa.prazoDias,descricao:mapa.descricao,margemOrcada:mapa.margemOrcada,tarefas:mapa.tarefas,precosImportados:mapa.precosImportados,qtdLances:mapa.qtdLances,qtdBombeamentos:mapa.qtdBombeamentos,adutora:mapa.adutora,qtdPivos:mapa.qtdPivos});
   });
 }
 
@@ -3059,6 +3099,7 @@ function dataRegistroOrcamento(r){
 function casarObrasComOrcamentos(){
   return obras.map(o=>{
     const c=clientePorId(o.clienteId);
+    if(normOrcId(o.orcamentoId)){ const v=(orcamentosCache||[]).filter(x=>orcIdDoRegistro(x.registro)===normOrcId(o.orcamentoId)).sort((a,b)=>dataRegistroOrcamento(b.registro)-dataRegistroOrcamento(a.registro)); if(v.length) return{obra:o,cliente:c,orc:v[0],qtd:v.length,aprox:false,porId:true}; }
     const nc=normNome(c?c.nome:''),no=normNome(o.nome);
     const cands=(orcamentosCache||[]).filter(x=>{
       const info=(x.registro.data&&x.registro.data.info)||{};
@@ -3077,6 +3118,7 @@ function casarObrasComOrcamentos(){
 function aplicarOrcamentoNaObra(obra,registro){
   const mapa=mapearOrcamentoParaObra(registro);
   let mudou=false;
+  if(!normOrcId(obra.orcamentoId)){ obra.orcamentoId=orcIdDoRegistro(registro); mudou=true; }   /* grava o ID quando o cruzamento foi pelo nome */
   if(mapa.margemOrcada){obra.margemOrcada=mapa.margemOrcada;mudou=true;}
   const blocos=[];
   if(mapa.obsProposta&&!(obra.descricao||'').includes(mapa.obsProposta))blocos.push('Observações da proposta:\n'+mapa.obsProposta);
@@ -3106,7 +3148,7 @@ async function abrirAtualizarObras(){
     const suspeito=mo&&mo.margemPct<0;
     return `<tr><td><input type="checkbox" data-atu="${i}" ${(x.aprox||suspeito)?'':'checked'}></td>`+
       `<td>${escapeHtml((x.cliente?x.cliente.nome:'?')+' — '+x.obra.nome)}${jaTem?' <span class="reg R1">já tem margem</span>':''}</td>`+
-      `<td>${escapeHtml(info.obra||'')}${x.aprox?' <span class="reg R2">aproximada</span>':''}${x.qtd>1?` <span class="nota">(${x.qtd} versões)</span>`:''}<br><span class="nota">${dataRegistroOrcamento(x.orc.registro)?fmtData(new Date(dataRegistroOrcamento(x.orc.registro)).toISOString().slice(0,10)):'sem data'}</span></td>`+
+      `<td>${escapeHtml(info.obra||'')}${x.porId?` <span class="reg R1">por ID ${normOrcId(x.obra.orcamentoId)}</span>`:` <span class="reg R2" style="font-family:monospace;">ID ${orcIdDoRegistro(x.orc.registro)}</span>`}${x.aprox?' <span class="reg R2">aproximada</span>':''}${x.qtd>1?` <span class="nota">(${x.qtd} versões)</span>`:''}<br><span class="nota">${dataRegistroOrcamento(x.orc.registro)?fmtData(new Date(dataRegistroOrcamento(x.orc.registro)).toISOString().slice(0,10)):'sem data'}</span></td>`+
       `<td class="num">${brl(x.orc.registro.valorFinal)}${dif?`<br><span class="nota" style="color:var(--erro);">negociado ${brl(x.obra.valorNegociado)}</span>`:''}</td>`+
       `<td class="num">${mo?fmtPctMargem(mo.margemPct)+'<br><span class="nota">'+brl(mo.margemValor)+'</span>':'—'}</td>`+
       `<td class="num">${mo?fmtPctMargem(mo.impostoPct)+'<br><span class="nota">'+brl(mo.impostoValor)+'</span>':'—'}</td>`+
