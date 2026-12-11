@@ -2429,25 +2429,58 @@ async function loadLixeira(){
 }
 
 /* Grava a lista completa (com excluídos) no arquivo de um dono */
-async function gravarArquivoDe(email, lista){
-  const json = JSON.stringify(lista, null, 2);
-  if(msAccount){
-    await ensureFolder();
-    return await graphPut(spPath(emailParaFilename(email)), new TextEncoder().encode(json));
-  }
-  try{ localStorage.setItem(HIST_KEY_LOCAL, json); return true; }catch(e){ return false; }
+/* ============================================================
+   GRAVAÇÃO SEGURA DO HISTÓRICO (correção de perda de orçamentos — dez/2026)
+   - lê o arquivo do dono e, se a leitura FALHAR, não grava (antes virava lista vazia
+     e o arquivo era sobrescrito só com a obra atual);
+   - grava com If-Match (ETag): se outra pessoa salvou no meio, relê e aplica de novo;
+   - bloqueia gravação que deixaria o arquivo com menos obras do que a operação permite.
+   ============================================================ */
+async function lerHistoricoParaGravar(email){
+  const token = await getGraphToken(); if(!token) throw new Error('sem login Microsoft — entre de novo');
+  const base = await spDriveUrl(spPath(emailParaFilename(email))); if(!base) throw new Error('pasta do histórico não encontrada');
+  const H = { headers:{ Authorization:'Bearer '+token, 'Cache-Control':'no-cache' }, cache:'no-store' };
+  const m = await fetch(base, H);
+  if(m.status === 404) return { lista:[], etag:null, base };
+  if(!m.ok) throw new Error('não foi possível ler o histórico agora ('+m.status+')');
+  const meta = await m.json();
+  const r = await fetch(base + ':/content', H);
+  if(!r.ok) throw new Error('não foi possível ler o histórico agora ('+r.status+')');
+  const lista = JSON.parse(await r.text());
+  if(!Array.isArray(lista)) throw new Error('arquivo de histórico com formato inválido');
+  return { lista, etag: meta.eTag || null, base };
 }
-
-async function saveHistorico(list){
-  const json = JSON.stringify(list, null, 2);
-  if(msAccount){
-    await ensureFolder();
-    const filename = emailParaFilename(emailUsuarioAtual());
-    return await graphPut(spPath(filename), new TextEncoder().encode(json));
+async function atualizarHistorico(email, mutar, { podeRemover = 0 } = {}){
+  email = String(email||'').toLowerCase();
+  if(!msAccount){
+    let lista=[]; try{ const x=localStorage.getItem(HIST_KEY_LOCAL); lista=x?JSON.parse(x):[]; }catch(e){}
+    const res = await mutar(lista); if(res === false) return { ok:false, cancelado:true };
+    try{ localStorage.setItem(HIST_KEY_LOCAL, JSON.stringify(lista, null, 2)); return { ok:true, res }; }catch(e){ return { ok:false, erro:e.message }; }
   }
-  try{ localStorage.setItem(HIST_KEY_LOCAL, json); return true; }
-  catch(e){ return false; }
+  for(let t = 0; t < 5; t++){
+    let L;
+    try{ L = await lerHistoricoParaGravar(email); }
+    catch(e){ try{ L = await new Promise(ok=>setTimeout(ok, 1200)).then(()=>lerHistoricoParaGravar(email)); }catch(e2){ return { ok:false, erro:e2.message }; } }
+    const antes = L.lista.length;
+    const res = await mutar(L.lista, t);
+    if(res === false) return { ok:false, cancelado:true };
+    if(L.lista.length < antes - podeRemover){
+      console.error('atualizarHistorico: gravação bloqueada', email, antes, '→', L.lista.length);
+      return { ok:false, erro:'gravação bloqueada por segurança (o arquivo de '+email+' ficaria com '+L.lista.length+' de '+antes+' obras)' };
+    }
+    await ensureFolder();
+    const token = await getGraphToken();
+    const h = { Authorization:'Bearer '+token, 'Content-Type':'application/octet-stream' };
+    if(L.etag) h['If-Match'] = L.etag;
+    const w = await fetch(L.base + ':/content' + (L.etag ? '' : '?@microsoft.graph.conflictBehavior=fail'),
+      { method:'PUT', headers:h, body:new TextEncoder().encode(JSON.stringify(L.lista, null, 2)) });
+    if(w.ok) return { ok:true, res };
+    if(w.status === 412 || w.status === 409){ await new Promise(ok=>setTimeout(ok, 500 + Math.random()*900)); continue; }
+    return { ok:false, erro:'não foi possível gravar ('+w.status+')' };
+  }
+  return { ok:false, erro:'outra pessoa estava salvando o mesmo histórico; tente de novo' };
 }
+/* gravarArquivoDe / saveHistorico (gravação sem leitura segura) foram removidas: use atualizarHistorico(). */
 
 /* ============================================================
    SALVAR EXCEL NO ONEDRIVE (além de baixar localmente)
@@ -2640,20 +2673,17 @@ async function renderHistorico(filtro='', { recarregar = true } = {}){
     btn.addEventListener('click', async ()=>{
       if(!confirm('Enviar esta obra para a lixeira?')) return;
       const emailDono = (btn.dataset.delEmail || emailUsuarioAtual()).toLowerCase();
-      const lista = await loadHistoricoDeEmail(emailDono);
-      const idx = lista.findIndex(x=>x.id===btn.dataset.del);
-      if(idx < 0){ toast('Registro não encontrado.'); return; }
       // Marca como excluído — o registro permanece no arquivo do dono
-      lista[idx].excluido = true;
-      lista[idx].excluidoPor = {
-        nome: msAccount ? (msAccount.name || msAccount.username) : 'Não identificado',
-        email: emailUsuarioAtual(),
-        em: Date.now(),
-      };
-      const ok = await gravarArquivoDe(emailDono, lista);
-      _histCache = _histCache.filter(x=>x.id!==btn.dataset.del);
+      const R = await atualizarHistorico(emailDono, lista=>{
+        const idx = lista.findIndex(x=>x.id===btn.dataset.del);
+        if(idx < 0) return false;
+        lista[idx].excluido = true;
+        lista[idx].excluidoPor = { nome: msAccount ? (msAccount.name || msAccount.username) : 'Não identificado', email: emailUsuarioAtual(), em: Date.now() };
+      });
+      if(R.cancelado){ toast('Registro não encontrado.'); return; }
+      if(R.ok) _histCache = _histCache.filter(x=>x.id!==btn.dataset.del);
       renderHistorico(document.getElementById('hist-busca').value);
-      toast(ok ? 'Obra enviada para a lixeira.' : 'Não foi possível excluir agora.');
+      toast(R.ok ? 'Obra enviada para a lixeira.' : 'Não foi possível excluir agora: ' + (R.erro||''));
     });
   });
 
@@ -2783,13 +2813,16 @@ function abrirModal(item, modo){
       b.addEventListener('click', async ()=>{
         const i = Number(b.dataset.remCompart);
         const dono = (item.savedBy?.email||'').toLowerCase();
-        const lista = await loadHistoricoDeEmail(dono);
-        const idx = lista.findIndex(x=>x.id===item.id);
-        if(idx<0) return;
-        (lista[idx].compartilhadoCom||[]).splice(i,1);
-        await gravarArquivoDe(dono, lista);
-        await atualizarIndice(item.id, dono, (lista[idx].compartilhadoCom||[]).map(p=>p.email));
-        item.compartilhadoCom = lista[idx].compartilhadoCom;
+        const R = await atualizarHistorico(dono, lista=>{
+          const idx = lista.findIndex(x=>x.id===item.id); if(idx<0) return false;
+          const rem = (item.compartilhadoCom||[])[i]; const arr = lista[idx].compartilhadoCom||[];
+          const j = rem ? arr.findIndex(p=>(p.email||'').toLowerCase()===(rem.email||'').toLowerCase()) : i;
+          if(j >= 0) arr.splice(j,1);
+          lista[idx].compartilhadoCom = arr; return arr;
+        });
+        if(!R.ok){ toast('Não foi possível remover: ' + (R.erro||'registro não encontrado')); return; }
+        await atualizarIndice(item.id, dono, R.res.map(p=>p.email));
+        item.compartilhadoCom = R.res;
         toast('Acesso removido.');
         abrirModal(item, 'compartilhar');
         renderHistorico(document.getElementById('hist-busca').value);
@@ -2822,37 +2855,38 @@ document.getElementById('modal-confirmar').addEventListener('click', async ()=>{
     email: emailUsuarioAtual(),
   };
 
-  const lista = await loadHistoricoDeEmail(dono);
-  const idx = lista.findIndex(x=>x.id===item.id);
-  if(idx < 0){ toast('Registro não encontrado.'); fecharModal(); return; }
-
   if(modo === 'compartilhar'){
-    const atuais = lista[idx].compartilhadoCom || [];
-    if(atuais.some(p=>(p.email||'').toLowerCase()===destino)){
-      toast('Este usuário já tem acesso.'); return;
-    }
-    atuais.push({ email: destino, por: eu, em: Date.now() });
-    lista[idx].compartilhadoCom = atuais;
-    const ok = await gravarArquivoDe(dono, lista);
-    if(ok) await atualizarIndice(item.id, dono, atuais.map(p=>p.email));
-    toast(ok ? 'Obra compartilhada com ' + destino : 'Falha ao compartilhar.');
+    let jaTem = false;
+    const R = await atualizarHistorico(dono, lista=>{
+      const idx = lista.findIndex(x=>x.id===item.id); if(idx<0) return false;
+      const atuais = lista[idx].compartilhadoCom || [];
+      if(atuais.some(p=>(p.email||'').toLowerCase()===destino)){ jaTem = true; return false; }
+      atuais.push({ email: destino, por: eu, em: Date.now() });
+      lista[idx].compartilhadoCom = atuais; return atuais;
+    });
+    if(jaTem){ toast('Este usuário já tem acesso.'); return; }
+    if(R.cancelado){ toast('Registro não encontrado.'); fecharModal(); return; }
+    if(R.ok) await atualizarIndice(item.id, dono, R.res.map(p=>p.email));
+    toast(R.ok ? 'Obra compartilhada com ' + destino : 'Falha ao compartilhar: ' + (R.erro||''));
   } else {
-    // Transferir: sai do arquivo do dono e entra no do destinatário
-    const registro = JSON.parse(JSON.stringify(lista[idx]));
+    // Transferir: PRIMEIRO entra no arquivo do destinatário, DEPOIS sai do arquivo do dono
+    // (se algo falhar no meio, a obra fica duplicada — nunca perdida)
+    let registro = null;
+    try{ const L = await lerHistoricoParaGravar(dono); const r0 = L.lista.find(x=>x.id===item.id); if(r0) registro = JSON.parse(JSON.stringify(r0)); }
+    catch(e){ toast('Falha na transferência: ' + e.message); return; }
+    if(!registro){ toast('Registro não encontrado.'); fecharModal(); return; }
     registro.savedBy = { nome: destino, email: destino };
     registro.transferidoPor = { ...eu, de: dono, em: Date.now() };
-    lista.splice(idx, 1);
-
-    const listaDestino = await loadHistoricoDeEmail(destino);
-    listaDestino.push(registro);
-
-    const ok1 = await gravarArquivoDe(destino, listaDestino);
-    const ok2 = ok1 ? await gravarArquivoDe(dono, lista) : false;
+    const R1 = await atualizarHistorico(destino, lista=>{ const j = lista.findIndex(x=>x.id===registro.id); if(j>=0) lista[j] = registro; else lista.push(registro); });
+    const R2 = R1.ok ? await atualizarHistorico(dono, lista=>{ const j = lista.findIndex(x=>x.id===registro.id); if(j<0) return false; lista.splice(j,1); }, { podeRemover:1 }) : { ok:false };
+    const ok1 = R1.ok, ok2 = R2.ok || R2.cancelado;
+    if(!ok1) toast('Falha na transferência: ' + (R1.erro||''));
+    else if(!ok2) toast('A obra foi copiada para ' + destino + ', mas não saiu do histórico de origem: ' + (R2.erro||'') + '. Exclua a cópia antiga.');
     if(ok1 && ok2){
       const cc = (registro.compartilhadoCom||[]).map(p=>p.email);
       await atualizarIndice(item.id, destino, cc);   // novo dono no índice
     }
-    toast((ok1 && ok2) ? 'Obra transferida para ' + destino : 'Falha na transferência.');
+    if(ok1 && ok2) toast('Obra transferida para ' + destino);
     if(state._histId === item.id){ state._histId = null; state._histSavedBy = null; state._somenteLeitura = false; }
   }
 
@@ -2931,18 +2965,14 @@ async function renderLixeira(filtro=''){
     btn.addEventListener('click', async ()=>{
       const id = btn.dataset.lixRestaurar;
       const dono = btn.dataset.dono || emailUsuarioAtual();
-      const lista = await loadHistoricoDeEmail(dono);
-      const idx = lista.findIndex(x=>x.id===id);
-      if(idx < 0){ toast('Registro não encontrado.'); return; }
-      delete lista[idx].excluido;
-      delete lista[idx].excluidoPor;
-      lista[idx].restauradoPor = {
-        nome: msAccount ? (msAccount.name || msAccount.username) : '',
-        email: emailUsuarioAtual(),
-        em: Date.now(),
-      };
-      const ok = await gravarArquivoDe(dono, lista);
-      toast(ok ? 'Obra restaurada para ' + (lista[idx].savedBy?.nome || dono) + '.' : 'Falha ao restaurar.');
+      const R = await atualizarHistorico(dono, lista=>{
+        const idx = lista.findIndex(x=>x.id===id); if(idx < 0) return false;
+        delete lista[idx].excluido; delete lista[idx].excluidoPor;
+        lista[idx].restauradoPor = { nome: msAccount ? (msAccount.name || msAccount.username) : '', email: emailUsuarioAtual(), em: Date.now() };
+        return lista[idx].savedBy?.nome || dono;
+      });
+      if(R.cancelado){ toast('Registro não encontrado.'); return; }
+      toast(R.ok ? 'Obra restaurada para ' + R.res + '.' : 'Falha ao restaurar: ' + (R.erro||''));
       renderLixeira(document.getElementById('lix-busca').value);
     });
   });
@@ -2953,11 +2983,10 @@ async function renderLixeira(filtro=''){
       if(!confirm('Excluir esta obra DEFINITIVAMENTE? Esta ação não pode ser desfeita.')) return;
       const id = btn.dataset.lixApagar;
       const dono = btn.dataset.dono || emailUsuarioAtual();
-      let lista = await loadHistoricoDeEmail(dono);
-      lista = lista.filter(x=>x.id!==id);
-      const ok = await gravarArquivoDe(dono, lista);
+      const R = await atualizarHistorico(dono, lista=>{ const j = lista.findIndex(x=>x.id===id); if(j<0) return false; lista.splice(j,1); }, { podeRemover:1 });
+      const ok = R.ok || R.cancelado;
       if(ok) await removerDoIndice(id);
-      toast(ok ? 'Obra excluída definitivamente.' : 'Falha ao excluir.');
+      toast(ok ? 'Obra excluída definitivamente.' : 'Falha ao excluir: ' + (R.erro||''));
       renderLixeira(document.getElementById('lix-busca').value);
     });
   });
@@ -2993,28 +3022,6 @@ async function gravarObraNoHistorico({ silencioso = false } = {}){
   const donoEmail = (dono.email || '').toLowerCase();
   const editandoDeOutro = !!(donoEmail && donoEmail !== eu.email);
 
-  // Carrega o arquivo do dono
-  const list = msAccount
-    ? await loadHistoricoDeEmail(donoEmail || eu.email)
-    : (()=>{ try{ const x=localStorage.getItem(HIST_KEY_LOCAL); return x?JSON.parse(x):[]; }catch(e){ return []; } })();
-
-  // Edição concorrente: o registro mudou desde que foi aberto?
-  if(histId && state._histSavedAt){
-    const atualNoArquivo = list.find(x=>x.id===histId);
-    if(atualNoArquivo && atualNoArquivo.savedAt && atualNoArquivo.savedAt !== state._histSavedAt){
-      const quem = atualNoArquivo.ultimaEdicao?.nome || atualNoArquivo.savedBy?.nome || 'outro usuário';
-      const quando = new Date(atualNoArquivo.savedAt).toLocaleString('pt-BR');
-      const seguir = confirm(
-        'Esta obra foi alterada por ' + quem + ' em ' + quando + '.\n\n' +
-        'Salvar agora vai sobrescrever essas alterações. Deseja continuar?'
-      );
-      if(!seguir){
-        if(!silencioso) toast('Gravação cancelada — reabra a obra para ver a versão atual.');
-        return false;
-      }
-    }
-  }
-
   const registro = {
     id: histId || ('obra-'+Date.now()+'-'+Math.random().toString(36).slice(2,7)),
     savedAt: Date.now(),
@@ -3030,28 +3037,32 @@ async function gravarObraNoHistorico({ silencioso = false } = {}){
   delete registro.data._histSavedAt;
   delete registro.data._somenteLeitura;
 
-  if(histId){
-    const idx = list.findIndex(x=>x.id===histId);
+  /* Lê o arquivo do dono, aplica e grava com controle de versão (ver atualizarHistorico).
+     Se a leitura falhar, NÃO grava — antes isso sobrescrevia o histórico inteiro do dono. */
+  let perguntou = false, cancelouConflito = false;
+  const R = await atualizarHistorico(donoEmail || eu.email, list=>{
+    // Edição concorrente: o registro mudou desde que foi aberto?
+    if(histId && state._histSavedAt && !perguntou){
+      const atualNoArquivo = list.find(x=>x.id===histId);
+      if(atualNoArquivo && atualNoArquivo.savedAt && atualNoArquivo.savedAt !== state._histSavedAt){
+        perguntou = true;
+        const quem = atualNoArquivo.ultimaEdicao?.nome || atualNoArquivo.savedBy?.nome || 'outro usuário';
+        const quando = new Date(atualNoArquivo.savedAt).toLocaleString('pt-BR');
+        const seguir = confirm('Esta obra foi alterada por ' + quem + ' em ' + quando + '.\n\n' + 'Salvar agora vai sobrescrever essas alterações. Deseja continuar?');
+        if(!seguir){ cancelouConflito = true; return false; }
+      }
+    }
+    const reg = JSON.parse(JSON.stringify(registro));
+    const idx = histId ? list.findIndex(x=>x.id===histId) : -1;
     if(idx >= 0){
       // preserva metadados que não pertencem ao formulário
-      if(list[idx].compartilhadoCom) registro.compartilhadoCom = list[idx].compartilhadoCom;
-      if(list[idx].transferidoPor)   registro.transferidoPor   = list[idx].transferidoPor;
-      list[idx] = registro;
-    } else list.push(registro);
-  } else {
-    list.push(registro);
-  }
-
-  // Grava no arquivo do dono
-  let ok;
-  if(msAccount){
-    await ensureFolder();
-    const json = JSON.stringify(list, null, 2);
-    ok = await graphPut(spPath(emailParaFilename(donoEmail || eu.email)), new TextEncoder().encode(json));
-  } else {
-    try{ localStorage.setItem(HIST_KEY_LOCAL, JSON.stringify(list, null, 2)); ok = true; }
-    catch(e){ ok = false; }
-  }
+      if(list[idx].compartilhadoCom) reg.compartilhadoCom = list[idx].compartilhadoCom;
+      if(list[idx].transferidoPor)   reg.transferidoPor   = list[idx].transferidoPor;
+      list[idx] = reg;
+    } else list.push(reg);
+  });
+  if(cancelouConflito){ if(!silencioso) toast('Gravação cancelada — reabra a obra para ver a versão atual.'); return false; }
+  const ok = R.ok;
 
   if(ok){
     state._histId = registro.id;
@@ -3062,8 +3073,8 @@ async function gravarObraNoHistorico({ silencioso = false } = {}){
       else if(histId)              toast('Obra atualizada!');
       else                          toast('Obra salva por ' + eu.nome + '!');
     }
-  } else if(!silencioso){
-    toast('Não foi possível salvar agora.');
+  } else {
+    toast('Não foi possível salvar agora: ' + (R.erro||'tente de novo') + '. Nada foi apagado.');
   }
   return ok;
 }
@@ -3494,18 +3505,17 @@ document.getElementById('inp-importar-excel').addEventListener('change', async f
       toast('Obra importada! Verifique os dados e salve no histórico se quiser.');
     } else {
       // arquivo de histórico completo: salva todas no histórico
-      const list = await loadHistorico();
+      /* grava SÓ no arquivo de quem importou, acrescentando (antes regravava o histórico visível inteiro no próprio arquivo) */
+      const euImp = { nome: msAccount ? (msAccount.name || msAccount.username) : '', email: emailUsuarioAtual() };
       let adicionados = 0;
-      importados.forEach(s=>{
-        list.push({
-          id: 'obra-'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'-'+adicionados,
-          savedAt: Date.now(),
-          valorFinal: computeFromState(s).valorFinal,
-          data: s,
+      const R = await atualizarHistorico(emailUsuarioAtual(), list=>{
+        adicionados = 0;
+        importados.forEach(s=>{
+          list.push({ id: 'obra-'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'-'+adicionados, savedAt: Date.now(), savedBy: euImp, valorFinal: computeFromState(s).valorFinal, data: s });
+          adicionados++;
         });
-        adicionados++;
       });
-      await saveHistorico(list);
+      if(!R.ok){ toast('Não foi possível importar: ' + (R.erro||'')); return; }
       renderHistorico();
       toast(adicionados + ' obra(s) importada(s) para o histórico!');
     }
