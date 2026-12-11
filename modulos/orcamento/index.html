@@ -500,7 +500,7 @@ function loadMsal(){
     </div>
 
     <div class="card no-print">
-      <h3>Precificação</h3>
+      <h3>Precificação <span id="orc-codigo" title="Identificador único deste orçamento" style="margin-left:10px;font-family:var(--fonte-mono,monospace);font-size:.8rem;letter-spacing:1px;color:var(--ferrugem);background:#fbefe6;border-radius:4px;padding:2px 8px;"></span></h3>
 
       <div style="overflow-x:auto;">
         <table style="width:100%;border-collapse:collapse;font-size:.85rem;">
@@ -599,7 +599,7 @@ function loadMsal(){
 
     <div class="card" style="padding:12px 14px;">
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        <input type="text" id="hist-busca" placeholder="Buscar por cliente ou obra..." style="flex:1;min-width:180px;border:1px solid var(--borda);border-radius:4px;padding:8px 10px;font-size:.88rem;background:#fffdf9;">
+        <input type="text" id="hist-busca" placeholder="Buscar por cliente, obra ou ID..." style="flex:1;min-width:180px;border:1px solid var(--borda);border-radius:4px;padding:8px 10px;font-size:.88rem;background:#fffdf9;">
         <button class="btn primary" id="btn-exportar-excel" type="button">&#8595; Exportar Excel (obra atual)</button>
         <button class="btn ghost" id="btn-exportar-hist-excel" type="button">&#8595; Exportar Histórico Completo</button>
         <label class="btn ghost" style="cursor:pointer;margin:0;" title="Importar Excel exportado pelo sistema">
@@ -864,6 +864,14 @@ const SERVICOS_DEFS = [
   {key:'auxiliares', label:'Auxiliares na Equipe'},
 ];
 
+/* ---------- ID único do orçamento (7 caracteres, sem 0/O/1/I para não confundir) ----------
+   Orçamento novo: sorteado. Orçamento antigo (sem ID): calculado a partir do id interno do registro,
+   então dá sempre o mesmo código em qualquer computador; fica gravado na próxima vez que for salvo. */
+const ORC_ID_ALFA='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+function orcIdNovo(){ const a=new Uint32Array(7); (window.crypto||{}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_,i)=>a[i]=Math.random()*4e9); return Array.from(a,x=>ORC_ID_ALFA[x%32]).join(''); }
+function orcIdDe(id){ let h1=0x811c9dc5, h2=0x01000193; const t=String(id||''); for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); h1=Math.imul(h1^c,16777619)>>>0; h2=Math.imul(h2^(c*31),2246822519)>>>0; } let x=h1, y=h2, o=''; for(let i=0;i<7;i++){ o+=ORC_ID_ALFA[(i<4?x:y)%32]; if(i<4) x=Math.floor(x/32); else y=Math.floor(y/32); } return o; }
+function orcIdDoItem(item){ return (item&&item.data&&item.data.codigo) || (item&&item.codigo) || orcIdDe(item&&item.id); }
+function garantirCodigo(){ if(!state.codigo) state.codigo = state._histId ? orcIdDe(state._histId) : orcIdNovo(); const el=document.getElementById('orc-codigo'); if(el) el.textContent='ID - '+state.codigo; }
 function defaultState(){
   return {
     info:{empresa:'MAQCAMPO IRRIGAÇÃO', cliente:'', obra:'', endereco:'', vendedor:'', responsavel:'', hectares:'', numPivos:0},
@@ -2469,7 +2477,8 @@ async function renderHistorico(filtro='', { recarregar = true } = {}){
     lista = lista.filter(item=>
       (item.data.info.cliente||'').toLowerCase().includes(busca) ||
       (item.data.info.obra||'').toLowerCase().includes(busca) ||
-      (item.data.info.vendedor||'').toLowerCase().includes(busca)
+      (item.data.info.vendedor||'').toLowerCase().includes(busca) ||
+      orcIdDoItem(item).toLowerCase().includes(busca)
     );
   }
 
@@ -2501,7 +2510,7 @@ async function renderHistorico(filtro='', { recarregar = true } = {}){
     div.className='hist-item';
     div.innerHTML=`
       <div class="info">
-        <b>${item.data.info.cliente || 'Cliente não informado'} — ${item.data.info.obra || 'Obra sem nome'}</b>
+        <b>${item.data.info.cliente || 'Cliente não informado'} — ${item.data.info.obra || 'Obra sem nome'}</b> <span style="font-family:var(--fonte-mono,monospace);font-size:.75rem;color:var(--ferrugem);background:#fbefe6;border-radius:4px;padding:1px 6px;margin-left:4px;">ID - ${orcIdDoItem(item)}</span>
         <span style="display:block;margin-top:2px;">
           Salvo em ${new Date(item.savedAt).toLocaleString('pt-BR')}
           &nbsp;·&nbsp; <span style="color:var(--azul-claro);font-weight:600;">👤 ${item.savedBy ? (item.savedBy.nome || item.savedBy.email || 'Não identificado') : 'Não identificado'}</span>
@@ -2566,6 +2575,7 @@ async function renderHistorico(filtro='', { recarregar = true } = {}){
         const soLeitura = somenteVisualizacao(item);
         state = JSON.parse(JSON.stringify(item.data));
         state._histId = item.id;
+        if(!state.codigo) state.codigo = orcIdDoItem(item);
         state._histSavedBy = item.savedBy;
         state._histSavedAt = item.savedAt;   // base para detectar edição concorrente
         state._somenteLeitura = soLeitura;   // gestor abrindo obra de outro usuário
@@ -2996,6 +3006,8 @@ async function gravarObraNoHistorico({ silencioso = false } = {}){
     valorFinal: r.valorFinal,
     data: JSON.parse(JSON.stringify(state)),
   };
+  if(!registro.data.codigo) registro.data.codigo = histId ? orcIdDe(histId) : orcIdNovo();
+  registro.codigo = registro.data.codigo; state.codigo = registro.data.codigo;
   delete registro.data._histId;
   delete registro.data._histSavedBy;
   delete registro.data._histSavedAt;
@@ -3061,6 +3073,8 @@ document.getElementById('btn-save-como-nova').addEventListener('click', async ()
   state._histSavedBy = null;
   state._histSavedAt = null;
   state._somenteLeitura = false;   // a cópia nasce minha, então é editável
+  state.codigo = orcIdNovo();      // obra nova = ID novo
+  garantirCodigo();
 
   // Um orçamento novo não herda aprovação nem liberação de preço
   state.aprovacao = { aprovado:false, por:null, em:null };
@@ -3502,6 +3516,7 @@ function atualizarAvisoSomenteLeitura(){
 }
 
 function renderAll(){
+  garantirCodigo();
   renderTasks();
   renderServicos();
   renderExtras();
