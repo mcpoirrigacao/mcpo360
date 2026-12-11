@@ -306,6 +306,7 @@ function loadMsal(){
     <button data-tab="custos">Custos Gerais</button>
     <button data-tab="proposta">Resumo &amp; Proposta</button>
     <button data-tab="historico">Histórico</button>
+    <button data-tab="aprovados">✅ Aprovados</button>
     <button data-tab="lixeira" id="tab-lixeira" style="display:none;">🗑 Lixeira</button>
     <button data-tab="parametros" id="tab-parametros" style="display:none;">⚙ Parâmetros</button>
   </nav>
@@ -610,6 +611,16 @@ function loadMsal(){
     </div>
 
     <div id="hist-list"></div>
+  </section>
+
+  <!-- ================= ABA: APROVADOS ================= -->
+  <section class="pane" id="pane-aprovados">
+    <h2 class="pane-title">Orçamentos Aprovados</h2>
+    <p class="pane-desc">Orçamentos com o preço aprovado (🔒). Saem do Histórico e ficam aqui; se a aprovação for retirada, voltam para o Histórico.</p>
+    <div class="card" style="padding:12px 14px;">
+      <input type="text" id="aprov-busca" placeholder="Buscar por cliente, obra ou ID..." style="width:100%;border:1px solid var(--borda);border-radius:4px;padding:8px 10px;font-size:.88rem;background:#fffdf9;">
+    </div>
+    <div id="aprov-list"></div>
   </section>
 
   <!-- ================= ABA: LIXEIRA ================= -->
@@ -2451,12 +2462,16 @@ let _histCache = [];
 /* ---------- Paginação do histórico ---------- */
 const HIST_POR_PAGINA = 15;
 let _histPagina = 1;
+let HIST_MODO = 'abertos';   /* 'abertos' = aba Histórico (sem os aprovados) · 'aprovados' = aba Aprovados */
+const itemAprovado = item => !!(item && item.data && item.data.aprovacao && item.data.aprovacao.aprovado);
 let _histFiltroAnterior = null;
 
 /* recarregar:false reaproveita o cache — usado ao trocar de página,
    para não reler todos os arquivos do SharePoint a cada clique */
 async function renderHistorico(filtro='', { recarregar = true } = {}){
-  const wrap = document.getElementById('hist-list');
+  const aprov = HIST_MODO === 'aprovados';
+  const wrap = document.getElementById(aprov ? 'aprov-list' : 'hist-list');
+  filtro = (document.getElementById(aprov ? 'aprov-busca' : 'hist-busca') || {}).value || '';
   if(recarregar){
     wrap.innerHTML = '<div class="empty-state">Carregando histórico...</div>';
     _histCache = await loadHistorico();
@@ -2473,6 +2488,7 @@ async function renderHistorico(filtro='', { recarregar = true } = {}){
     const db = Number(b.savedAt) || 0;
     return db - da;
   });
+  lista = lista.filter(item => itemAprovado(item) === aprov);
   if(busca){
     lista = lista.filter(item=>
       (item.data.info.cliente||'').toLowerCase().includes(busca) ||
@@ -2483,7 +2499,7 @@ async function renderHistorico(filtro='', { recarregar = true } = {}){
   }
 
   // Busca nova sempre recomeça da primeira página
-  if(_histFiltroAnterior !== busca){ _histPagina = 1; _histFiltroAnterior = busca; }
+  if(_histFiltroAnterior !== HIST_MODO+'|'+busca){ _histPagina = 1; _histFiltroAnterior = HIST_MODO+'|'+busca; }
 
   if(!_histCache.length){
     wrap.innerHTML = nivel === 'comum'
@@ -2492,7 +2508,8 @@ async function renderHistorico(filtro='', { recarregar = true } = {}){
     return;
   }
   if(!lista.length){
-    wrap.innerHTML = '<div class="empty-state">Nenhuma obra encontrada para "'+filtro+'".</div>';
+    wrap.innerHTML = busca ? '<div class="empty-state">Nenhuma obra encontrada para "'+escapeHtml(filtro)+'".</div>'
+      : '<div class="empty-state">'+(aprov ? 'Nenhum orçamento aprovado ainda.' : 'Todos os orçamentos salvos estão aprovados — veja a aba Aprovados.')+'</div>';
     return;
   }
 
@@ -3106,9 +3123,14 @@ function atualizarBotaoNovaObra(){
 }
 
 document.querySelector('nav.tabs button[data-tab="historico"]').addEventListener('click', ()=>{
-  _histPagina = 1;   // ao entrar na aba, começa pelas obras mais recentes
-  renderHistorico(document.getElementById('hist-busca').value);
+  HIST_MODO = 'abertos'; _histPagina = 1;   // ao entrar na aba, começa pelas obras mais recentes
+  renderHistorico();
 });
+document.querySelector('nav.tabs button[data-tab="aprovados"]').addEventListener('click', ()=>{
+  HIST_MODO = 'aprovados'; _histPagina = 1;
+  renderHistorico();
+});
+document.getElementById('aprov-busca').addEventListener('input', ()=>renderHistorico('', { recarregar:false }));
 
 /* ============================================================
    HELPER: compute a partir de um state externo (para histórico)
