@@ -1003,30 +1003,36 @@ async function exportarPorObraExcel(baseLancamentos){
 }
 
 /* ============================ PAINEL / REGIONAL ============================ */
-/* Média simples (em %) da margem líquida orçada e da executada, só das obras com margem orçada.
+/* Margem global (ponderada por valor), só das obras com margem orçada:
+   Orçada    = Σ margem orçada R$ ÷ Σ valor da proposta
+   Executada = Σ margem executada R$ (negociado − imposto − custo real) ÷ Σ negociado
    Grupos: Em andamento (inclui atrasada) + Pausada  ×  Concluída. Pendentes ficam de fora. */
 function renderCardMargemMedia(baseLancamentos){
   const card=document.getElementById('card-margem-media');if(!card)return;
-  const grupos={and:{t:'Em andamento + Pausada',L:[]},con:{t:'Concluídas',L:[]}};
+  const novoG=t=>({t,qtd:0,orcM:0,orcV:0,exeM:0,exeV:0});
+  const grupos={and:novoG('Em andamento + Pausada'),con:novoG('Concluídas')};
   obrasFiltradasPeloPainel().forEach(o=>{
-    if(!o.margemOrcada||o.margemOrcada.margemPct==null)return;
+    const mo=o.margemOrcada;if(!mo||mo.margemPct==null)return;
     const st=statusEfetivo(o);
     const g=st==='Concluída'?grupos.con:(st==='Pendente'?null:grupos.and);
     if(!g)return;
+    const vp=n(mo.valorProposta);
+    g.qtd++;
+    if(vp>0){g.orcV+=vp;g.orcM+=mo.margemValor!=null?n(mo.margemValor):vp*n(mo.margemPct)/100;}
     const mx=margemExecutadaObra(o,baseLancamentos.filter(l=>l.obraId===o.id));
-    g.L.push({orc:n(o.margemOrcada.margemPct),exe:mx&&mx.margemPct!=null?mx.margemPct:null});
+    if(mx&&mx.negociado>0){g.exeV+=mx.negociado;g.exeM+=mx.margemValor;}
   });
-  const media=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
   const bloco=g=>{
-    const mo=media(g.L.map(x=>x.orc)),ex=g.L.filter(x=>x.exe!=null),me=media(ex.map(x=>x.exe));
+    const mo=g.orcV>0?g.orcM/g.orcV*100:null,me=g.exeV>0?g.exeM/g.exeV*100:null;
     const dif=(mo!=null&&me!=null)?me-mo:null;
     const difTxt=dif==null?'—':(dif>0?'+':'')+dif.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
-    return `<div class="mm-bloco"><div class="mm-tit"><span>${g.t}</span><span class="reg R1">${int(g.L.length)} obra(s)</span></div>
-      <div class="mm-vals"><div><div class="l">Margem orçada</div><div class="v" style="${corMargem(mo)}">${fmtPctMargem(mo)}</div></div>
-      <div><div class="l">Margem executada</div><div class="v" style="${corMargem(me)}">${fmtPctMargem(me)}</div></div>
-      <div><div class="l">Diferença</div><div class="v" style="${dif==null?'':(dif<0?'color:var(--erro);':'color:var(--azul-claro);')}">${difTxt}</div></div></div></div>`;
+    const sub=(m,v)=>v>0?`<div class="nota" style="font-size:.66rem;color:var(--texto-suave);">${brl(m)} de ${brl(v)}</div>`:'';
+    return `<div class="mm-bloco"><div class="mm-tit"><span>${g.t}</span><span class="reg R1">${int(g.qtd)} obra(s)</span></div>
+      <div class="mm-vals"><div><div class="l">Margem orçada</div><div class="v" style="${corMargem(mo)}">${fmtPctMargem(mo)}</div>${sub(g.orcM,g.orcV)}</div>
+      <div><div class="l">Margem executada</div><div class="v" style="${corMargem(me)}">${fmtPctMargem(me)}</div>${sub(g.exeM,g.exeV)}</div>
+      <div><div class="l">Diferença</div><div class="v" style="${dif==null?'':(dif<0?'color:var(--erro);':'color:var(--azul-claro);')}">${difTxt}</div>${g.exeV>0?`<div class="nota" style="font-size:.66rem;color:var(--texto-suave);">${brl(g.exeM-g.orcM)}</div>`:''}</div></div></div>`;
   };
-  card.innerHTML=`<h3>Margem média <span class="h3-side">orçada × executada · média simples das obras com margem orçada</span></h3><div class="mm-grid">${bloco(grupos.and)}${bloco(grupos.con)}</div>`;
+  card.innerHTML=`<h3>Margem global <span class="h3-side">orçada × executada · ponderada pelo valor (Σ margem R$ ÷ Σ valor) · obras com margem orçada</span></h3><div class="mm-grid">${bloco(grupos.and)}${bloco(grupos.con)}</div>`;
 }
 function renderPainel(){
   renderFiltrosTopo('painel');
