@@ -3096,23 +3096,30 @@ function dataRegistroOrcamento(r){
   for(const c of cand){if(c==null||c==='')continue;const t=typeof c==='number'?c:new Date(c).getTime();if(isFinite(t)&&t>0)return t;}
   return 0;
 }
+/* Cruzamento obra × orçamento: 1º pelo ID do orçamento; 2º (obra sem ID) pelo nome do cliente e, entre os
+   orçamentos desse cliente, pelo nome da obra. Obra com ID nunca cai no cruzamento por nome. */
+function normCasar(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
+function clienteBate(a,b){a=normCasar(a);b=normCasar(b);if(!a||!b)return false;if(a===b)return true;const[c,l]=a.length<=b.length?[a,b]:[b,a];return c.length>=6&&(' '+l+' ').includes(' '+c+' ');}
 function casarObrasComOrcamentos(){
+  const todos=orcamentosCache||[];
+  const porData=(a,b)=>dataRegistroOrcamento(b.registro)-dataRegistroOrcamento(a.registro);
+  const idsUsados=new Set(obras.map(o=>normOrcId(o.orcamentoId)).filter(Boolean));
   return obras.map(o=>{
     const c=clientePorId(o.clienteId);
-    if(normOrcId(o.orcamentoId)){ const v=(orcamentosCache||[]).filter(x=>orcIdDoRegistro(x.registro)===normOrcId(o.orcamentoId)).sort((a,b)=>dataRegistroOrcamento(b.registro)-dataRegistroOrcamento(a.registro)); if(v.length) return{obra:o,cliente:c,orc:v[0],qtd:v.length,aprox:false,porId:true}; }
-    const nc=normNome(c?c.nome:''),no=normNome(o.nome);
-    const cands=(orcamentosCache||[]).filter(x=>{
-      const info=(x.registro.data&&x.registro.data.info)||{};
-      return normNome(info.cliente)===nc&&nc;
-    });
-    let exatos=cands.filter(x=>normNome(((x.registro.data||{}).info||{}).obra)===no);
-    let aprox=false;
-    if(!exatos.length&&no){
-      exatos=cands.filter(x=>{const ob=normNome(((x.registro.data||{}).info||{}).obra);return ob&&(ob.includes(no)||no.includes(ob));});
-      aprox=exatos.length>0;
+    const idObra=normOrcId(o.orcamentoId);
+    if(idObra){
+      const v=todos.filter(x=>orcIdDoRegistro(x.registro)===idObra).sort(porData);
+      return v.length?{obra:o,cliente:c,orc:v[0],qtd:v.length,aprox:false,porId:true,modo:'id'}:{obra:o,cliente:c,orc:null,qtd:0,aprox:false,idSemOrc:idObra};
     }
-    exatos.sort((a,b)=>dataRegistroOrcamento(b.registro)-dataRegistroOrcamento(a.registro));
-    return{obra:o,cliente:c,orc:exatos[0]||null,qtd:exatos.length,aprox};
+    const livres=todos.filter(x=>!idsUsados.has(orcIdDoRegistro(x.registro)));      // orçamento já ligado a outra obra por ID não entra
+    const doCliente=livres.filter(x=>clienteBate(((x.registro.data||{}).info||{}).cliente,c?c.nome:''));
+    if(!doCliente.length)return{obra:o,cliente:c,orc:null,qtd:0,aprox:false};
+    const no=normCasar(o.nome),obraDe=x=>normCasar(((x.registro.data||{}).info||{}).obra);
+    let sel=doCliente.filter(x=>obraDe(x)===no),modo='nome';
+    if(!sel.length&&no){sel=doCliente.filter(x=>{const ob=obraDe(x);return ob&&(ob.includes(no)||no.includes(ob));});modo='aprox';}
+    if(!sel.length){sel=doCliente;modo='cliente';}
+    sel.sort(porData);
+    return{obra:o,cliente:c,orc:sel[0],qtd:sel.length,aprox:modo!=='nome',modo};
   });
 }
 function aplicarOrcamentoNaObra(obra,registro){
@@ -3136,7 +3143,7 @@ async function abrirAtualizarObras(){
   if(!todos){st.textContent='⚠ não consegui acessar a pasta de orçamentos. Confira o login e as permissões.';return;}
   const pares=casarObrasComOrcamentos();
   const comMatch=pares.filter(x=>x.orc),sem=pares.filter(x=>!x.orc);
-  st.textContent=(orcamentosParams?`Imposto e preços: Parâmetros atuais do app de orçamentação (imposto ${fmtPctMargem(n(orcamentosParams.imposto))}). `:'⚠ parametros.json não encontrado na pasta de orçamentos — usando imposto e preços salvos em cada orçamento. ')+`${todos.length} orçamento(s) lidos · ${comMatch.length} de ${pares.length} obra(s) com orçamento correspondente. Marcadas por padrão: correspondência exata. Quando há mais de um orçamento da mesma obra, usa o mais recente.`;
+  st.textContent=(orcamentosParams?`Imposto e preços: Parâmetros atuais do app de orçamentação (imposto ${fmtPctMargem(n(orcamentosParams.imposto))}). `:'⚠ parametros.json não encontrado na pasta de orçamentos — usando imposto e preços salvos em cada orçamento. ')+`${todos.length} orçamento(s) lidos · ${comMatch.length} de ${pares.length} obra(s) com orçamento correspondente. Ordem do cruzamento: 1º ID do orçamento; sem ID, nome do cliente e depois nome da obra. Marcadas por padrão: por ID ou cliente + obra iguais. Quando há mais de um orçamento, usa o mais recente.`;
   const linhas=comMatch.map((x,i)=>{
     const mo=calcularMargemOrcada(x.orc.registro);
     const info=(x.orc.registro.data||{}).info||{};
@@ -3148,15 +3155,15 @@ async function abrirAtualizarObras(){
     const suspeito=mo&&mo.margemPct<0;
     return `<tr><td><input type="checkbox" data-atu="${i}" ${(x.aprox||suspeito)?'':'checked'}></td>`+
       `<td>${escapeHtml((x.cliente?x.cliente.nome:'?')+' — '+x.obra.nome)}${jaTem?' <span class="reg R1">já tem margem</span>':''}</td>`+
-      `<td>${escapeHtml(info.obra||'')}${x.porId?` <span class="reg R1">por ID ${normOrcId(x.obra.orcamentoId)}</span>`:` <span class="reg R2" style="font-family:monospace;">ID ${orcIdDoRegistro(x.orc.registro)}</span>`}${x.aprox?' <span class="reg R2">aproximada</span>':''}${x.qtd>1?` <span class="nota">(${x.qtd} versões)</span>`:''}<br><span class="nota">${dataRegistroOrcamento(x.orc.registro)?fmtData(new Date(dataRegistroOrcamento(x.orc.registro)).toISOString().slice(0,10)):'sem data'}</span></td>`+
+      `<td>${escapeHtml(info.obra||'')}${x.porId?` <span class="reg R1">por ID ${normOrcId(x.obra.orcamentoId)}</span>`:` <span class="reg R2" style="font-family:monospace;">ID ${orcIdDoRegistro(x.orc.registro)}</span>`}${x.modo==='aprox'?' <span class="reg R2">cliente + obra aproximada</span>':x.modo==='cliente'?' <span class="reg R2">só pelo cliente — conferir</span>':x.modo==='nome'?' <span class="reg R1">cliente + obra</span>':''}${x.qtd>1?` <span class="nota">(${x.qtd} versões)</span>`:''}<br><span class="nota">${dataRegistroOrcamento(x.orc.registro)?fmtData(new Date(dataRegistroOrcamento(x.orc.registro)).toISOString().slice(0,10)):'sem data'}</span></td>`+
       `<td class="num">${brl(x.orc.registro.valorFinal)}${dif?`<br><span class="nota" style="color:var(--erro);">negociado ${brl(x.obra.valorNegociado)}</span>`:''}</td>`+
       `<td class="num">${mo?fmtPctMargem(mo.margemPct)+'<br><span class="nota">'+brl(mo.margemValor)+'</span>':'—'}</td>`+
       `<td class="num">${mo?fmtPctMargem(mo.impostoPct)+'<br><span class="nota">'+brl(mo.impostoValor)+'</span>':'—'}</td>`+
       `<td style="max-width:200px;font-size:.76rem;">${obsTxt?escapeHtml(obsTxt.length>140?obsTxt.slice(0,140)+'…':obsTxt)+(obsJaTem?' <span class="reg R1">já incluídas</span>':''):'<span class="nota">sem observações no orçamento</span>'}${mo&&mo.divergeDoNominal?`<br><span class="reg R2" title="Margem nominal do orçamento: ${fmtPctMargem(mo.margemNominalPct)}">margem real ≠ nominal (${fmtPctMargem(mo.margemNominalPct)})</span>`:''}${suspeito?'<br><span class="reg R2">margem negativa — conferir</span>':''}</td></tr>`;
   }).join('');
   lista.innerHTML=(comMatch.length?`<div class="tablewrap"><table class="dt"><thead><tr><th></th><th>Obra cadastrada</th><th>Orçamento encontrado</th><th class="r">Valor orçado</th><th class="r">Margem líquida</th><th class="r">Imposto</th><th>Observações a acrescentar</th></tr></thead><tbody>${linhas}</tbody></table></div>
-    <div style="margin-top:12px;"><button class="btn primary small" id="btn-aplicar-atualizar-obras" type="button">Atualizar obras marcadas</button> <span id="status-aplicar-atualizar-obras" style="font-size:.78rem;color:var(--texto-suave);margin-left:8px;"></span></div>`:'<p class="nota">Nenhuma obra cadastrada tem orçamento correspondente (cliente + nome da obra iguais).</p>')+
-    (sem.length?`<details style="margin-top:12px;"><summary style="cursor:pointer;font-size:.8rem;">${sem.length} obra(s) sem orçamento correspondente</summary><div class="nota" style="margin-top:6px;">${sem.map(x=>escapeHtml((x.cliente?x.cliente.nome:'?')+' — '+x.obra.nome)).join('<br>')}</div></details>`:'');
+    <div style="margin-top:12px;"><button class="btn primary small" id="btn-aplicar-atualizar-obras" type="button">Atualizar obras marcadas</button> <span id="status-aplicar-atualizar-obras" style="font-size:.78rem;color:var(--texto-suave);margin-left:8px;"></span></div>`:'<p class="nota">Nenhuma obra cadastrada tem orçamento correspondente (por ID ou pelo nome do cliente).</p>')+
+    (sem.length?`<details style="margin-top:12px;"><summary style="cursor:pointer;font-size:.8rem;">${sem.length} obra(s) sem orçamento correspondente</summary><div class="nota" style="margin-top:6px;">${sem.map(x=>escapeHtml((x.cliente?x.cliente.nome:'?')+' — '+x.obra.nome)+(x.idSemOrc?` <span class="reg R2">ID ${x.idSemOrc} não encontrado na orçamentação</span>`:'')).join('<br>')}</div></details>`:'');
   const btn=document.getElementById('btn-aplicar-atualizar-obras');
   if(btn)btn.addEventListener('click',async()=>{
     const marcadas=[...lista.querySelectorAll('[data-atu]:checked')].map(el=>comMatch[Number(el.dataset.atu)]);
