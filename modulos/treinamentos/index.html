@@ -1295,8 +1295,8 @@ async function enviarResposta(resp){
   telaConf('enviando');
   const caminho=`/${SP_BIBLIOTECA}/${SP_PASTA}/${CONF_DIR}/${CONF.t}__${CONF.g?'e-'+emailKey(emailAtual()):CONF.p}.json`;
   const corpo=new TextEncoder().encode(JSON.stringify({turmaId:CONF.t,pessoaId:CONF.p,token:CONF.k,resposta:resp,em:new Date().toISOString(),email:emailAtual(),nome:(msAccount&&msAccount.name)||''}));
-  let r=await graphPutEtag(caminho,corpo,null);
-  if(!r.ok&&(r.status===404||r.status===409||r.status===400)){await ensureConfFolder();r=await graphPutEtag(caminho,corpo,null);}
+  let r=await graphPutEtag(caminho,corpo,null,true);
+  if(!r.ok&&(r.status===404||r.status===409||r.status===400)){await ensureConfFolder();r=await graphPutEtag(caminho,corpo,null,true);}
   if(r.ok){telaConf(resp==='confirmado'?'sim':'nao');return;}
   telaConf('erro',r.status===403||r.status===401?'Sua conta não tem permissão na pasta de Treinamentos do SharePoint.':r.status===0?'Sem conexão com o SharePoint.':'Erro '+r.status+'.');
 }
@@ -1616,7 +1616,7 @@ async function getSiteId(){if(_siteId)return _siteId;const t=await getGraphToken
 async function spDriveUrl(fp){const s=await getSiteId();if(!s)return null;return `https://graph.microsoft.com/v1.0/sites/${s}/drive/root:${spEncodePath(fp)}`;}
 async function getGraphToken(){if(!msalInstance||!msAccount)return null;try{const r=await msalInstance.acquireTokenSilent({scopes:GRAPH_SCOPES,account:msAccount});return r.accessToken;}catch(e){try{const r=await msalInstance.acquireTokenPopup({scopes:GRAPH_SCOPES});return r.accessToken;}catch(e2){return null;}}}
 async function graphGetJsonEtag(fp){const t=await getGraphToken();if(!t)return {ok:false};const base=await spDriveUrl(fp);if(!base)return {ok:false};try{const m=await fetch(base,{headers:{Authorization:'Bearer '+t}});if(m.status===404)return {ok:true,missing:true,data:null,etag:null};if(!m.ok)return {ok:false};const mj=await m.json();const etag=mj.eTag||mj.cTag||m.headers.get('ETag')||null;const c=await fetch(base+':/content',{headers:{Authorization:'Bearer '+t}});if(!c.ok)return {ok:false};return {ok:true,data:await c.json(),etag};}catch(e){return {ok:false};}}
-async function graphPutEtag(fp,body,etag){const t=await getGraphToken();if(!t)return {ok:false,status:0};const base=await spDriveUrl(fp);if(!base)return {ok:false,status:0};const h={Authorization:'Bearer '+t,'Content-Type':'application/octet-stream'};if(etag)h['If-Match']=etag;try{const r=await fetch(base+':/content',{method:'PUT',headers:h,body});let ne=r.headers.get('ETag');if(r.ok){try{const j=await r.json();ne=j.eTag||j.cTag||ne;}catch(e){}}return {ok:r.ok,status:r.status,etag:ne};}catch(e){return {ok:false,status:0};}}
+async function graphPutEtag(fp,body,etag,sobrescrever){const t=await getGraphToken();if(!t)return {ok:false,status:0};const base=await spDriveUrl(fp);if(!base)return {ok:false,status:0};const h={Authorization:'Bearer '+t,'Content-Type':'application/octet-stream'};if(etag)h['If-Match']=etag;try{const r=await fetch(base+':/content'+(etag||sobrescrever?'':'?@microsoft.graph.conflictBehavior=fail'),{method:'PUT',headers:h,body});let ne=r.headers.get('ETag');if(r.ok){try{const j=await r.json();ne=j.eTag||j.cTag||ne;}catch(e){}}return {ok:r.ok,status:r.status,etag:ne};}catch(e){return {ok:false,status:0};}}
 let _pastaOk=false;
 async function ensureFolder(){if(_pastaOk)return true;const t=await getGraphToken();if(!t)return false;const base=await spDriveUrl(`/${SP_BIBLIOTECA}`);if(!base)return false;try{await fetch(base+':/children',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({name:SP_PASTA,folder:{},'@microsoft.graph.conflictBehavior':'fail'})});}catch(e){}_pastaOk=true;return true;}
 
@@ -1641,14 +1641,19 @@ async function sincronizarNuvem(silencioso){
   const dd=await graphGetJsonEtag(spPath(DADOS_FILE));
   if(dd.ok&&dd.data&&dd.data.config){state=(dirtyReg.size||dirtyConfig.size)?aplicarLocalSobre(dd.data):normalizeState(dd.data);cloudEtag=dd.etag;try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch(e){}}
   else if(dd.ok&&dd.missing){cloudEtag=null;}
+  if(dd.ok&&(dd.missing||(dd.data&&dd.data.config)))_nuvemLida=true;   /* só grava depois de uma leitura confirmada */
+  if(!dd.ok)setSyncStatus('⚠ sem conexão com o SharePoint — nada é gravado até reconectar','warn');
   {const nv=nivelAcesso();if((nv==='admin'||nv==='comum')&&live('pessoas').length){const mg=migrarClientes();if(mg.vinc)save();}}
   await avaCarregar();applyModule();
-  renderRemoto();setSyncStatus('☁ conectado','ok');if(!silencioso)toast('Dados atualizados da nuvem.');startPolling();ensureConfFolder();setTimeout(()=>puxarConfirmacoes(),1500);
+  renderRemoto();if(_nuvemLida)setSyncStatus('☁ conectado','ok');if(!silencioso&&_nuvemLida)toast('Dados atualizados da nuvem.');startPolling();ensureConfFolder();setTimeout(()=>puxarConfirmacoes(),1500);
 }
 let _saveTimer=null;
 function scheduleCloudSave(){if(!msAccount||nivelAcesso()==='bloqueado')return;setSyncStatus('⏳ salvando…','saving');clearTimeout(_saveTimer);_saveTimer=setTimeout(()=>salvarDados(),900);}
+let _nuvemLida=false;
 async function salvarDados(){
-  if(!msAccount||nivelAcesso()==='bloqueado')return;if(salvando){pendente=true;return;}salvando=true;await ensureFolder();
+  if(!msAccount||nivelAcesso()==='bloqueado')return;if(salvando){pendente=true;return;}
+  if(!_nuvemLida){await sincronizarNuvem(true);if(!_nuvemLida){setSyncStatus('⚠ sem leitura do SharePoint — alterações guardadas neste aparelho, sem gravar','warn');return;}}
+  salvando=true;await ensureFolder();
   let ok=false,tent=0;
   while(tent<5&&!ok){tent++;
     const enviados=new Set(dirtyReg),cfgEnv=new Set(dirtyConfig);

@@ -2483,7 +2483,8 @@ async function graphPutEtag(filePath, body, etag){
   const headers={Authorization:'Bearer '+token,'Content-Type':'application/octet-stream'};
   if(etag) headers['If-Match']=etag;
   try{
-    const r=await fetch(base+':/content',{method:'PUT',headers,body});
+    /* sem eTag só CRIA o arquivo (nunca sobrescreve um que já existe) */
+    const r=await fetch(base+':/content'+(etag?'':'?@microsoft.graph.conflictBehavior=fail'),{method:'PUT',headers,body});
     let newEtag=r.headers.get('ETag');
     if(r.ok){ try{ const j=await r.json(); newEtag=j.eTag||j.cTag||newEtag; }catch(e){} }
     return {ok:r.ok, status:r.status, etag:newEtag};
@@ -2577,7 +2578,9 @@ document.getElementById('btn-ms-login').addEventListener('click', async ()=>{
 });
 
 /* ---------- concorrência (ETag + mesclagem por registro/seção) ---------- */
-let cloudEtag=null, acessoEtag=null;
+/* Segurança (dez/2026): só grava depois de ter LIDO o arquivo do SharePoint com sucesso nesta sessão.
+   Sem isso, uma falha de rede na abertura fazia a próxima gravação sobrescrever o arquivo com a cópia local. */
+let cloudEtag=null, acessoEtag=null, _nuvemLida=false, _acessoLido=false;
 const dirtyReg=new Set();       // ids de registros alterados (ou excluídos) localmente
 const dirtyConfig=new Set();    // seções de config alteradas: regioes, statusOS, statusFechados, tiposOS, tiposComDepartamento, tecnicos, departamentos, bases, formasPagamento, metas, periodo, situacoes, chaveBaixaInterna, faturamentoHistorico, comissao
 let salvando=false, pendente=false;
@@ -2605,7 +2608,10 @@ async function sincronizarNuvem(silencioso){
   if(ac.ok && ac.data && (ac.data.emailsAutorizados||ac.data.emailsComuns)){
     acesso={emailsAutorizados:ac.data.emailsAutorizados||[], emailsComuns:ac.data.emailsComuns||[]}; acessoEtag=ac.etag;
   }
+  if(ac.ok) _acessoLido=true;
   const dd=await graphGetJsonEtag(spPath(DADOS_FILE));
+  if(dd.ok && (dd.missing || (dd.data && dd.data.config && dd.data.registros))) _nuvemLida=true;
+  if(!dd.ok){ setSyncStatus('⚠ sem conexão com o SharePoint — nada é gravado até reconectar','warn'); }
   if(dd.ok && dd.data && dd.data.config && dd.data.registros){
     state = withDefaults((dirtyReg.size||dirtyConfig.size) ? aplicarLocalSobre(dd.data) : dd.data);
     cloudEtag=dd.etag; try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
@@ -2613,8 +2619,8 @@ async function sincronizarNuvem(silencioso){
     cloudEtag=null;
   }
   renderRemoto();
-  setSyncStatus('☁ conectado','ok');
-  if(!silencioso) toast('Dados atualizados da nuvem.');
+  if(_nuvemLida) setSyncStatus('☁ conectado','ok');
+  if(!silencioso && _nuvemLida) toast('Dados atualizados da nuvem.');
   startPolling();
 }
 
@@ -2628,6 +2634,7 @@ function scheduleCloudSave(){
 async function salvarDados(){
   if(!msAccount || nivelAcesso()==='bloqueado') return;
   if(salvando){ pendente=true; return; }
+  if(!_nuvemLida){ await sincronizarNuvem(true); if(!_nuvemLida){ setSyncStatus('⚠ sem leitura do SharePoint — alterações guardadas neste aparelho, sem gravar','warn'); return; } }
   salvando=true;
   await ensureFolder();
   let ok=false, tent=0;
@@ -2668,6 +2675,7 @@ async function puxarSeMudou(){
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) puxarSeMudou(); });
 
 async function saveAcesso(){
+  if(msAccount && !_acessoLido){ toast('⚠ A lista de usuários não foi lida do SharePoint — nada foi gravado. Atualize e tente de novo.'); return; }
   if(!msAccount){ toast('Entre com o Microsoft para gerenciar usuários.'); return; }
   await ensureFolder();
   let ok=false, tent=0;

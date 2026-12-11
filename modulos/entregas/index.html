@@ -1523,7 +1523,7 @@ async function graphGetJsonEtag(fp){
 async function graphPutEtag(fp,body,etag){
   const t=await getGraphToken();if(!t)return {ok:false,status:0};const base=await spDriveUrl(fp);if(!base)return {ok:false,status:0};
   const h={Authorization:'Bearer '+t,'Content-Type':'application/json'};if(etag)h['If-Match']=etag;else h['If-None-Match']='*';
-  try{const r=await fetch(base+':/content',{method:'PUT',headers:h,body});if(r.ok){const j=await r.json();return {ok:true,etag:j.eTag||null};}return {ok:false,status:r.status};}catch(e){return {ok:false,status:0};}
+  try{const r=await fetch(base+':/content'+(etag?'':'?@microsoft.graph.conflictBehavior=fail'),{method:'PUT',headers:h,body});if(r.ok){const j=await r.json();return {ok:true,etag:j.eTag||null};}return {ok:false,status:r.status};}catch(e){return {ok:false,status:0};}
 }
 let cloudEtag=null,salvando=false,pendente=false;
 function setSyncStatus(t,c){const el=$('sync-status');if(!el)return;el.textContent=t;el.className='sync-status '+(c||'');el.style.display=t?'block':'none';}
@@ -1541,15 +1541,19 @@ async function sincronizarNuvem(silencioso){
   const dd=await graphGetJsonEtag(spPath(DADOS_FILE));
   if(dd.ok&&dd.data&&dd.data.config){state=(dirtyReg.size||dirtyConfig.size)?aplicarLocalSobre(dd.data):normalizeState(dd.data);cloudEtag=dd.etag;try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch(e){}}
   else if(dd.ok&&dd.missing){cloudEtag=null;if(!dirtyReg.size&&!dirtyConfig.size&&!live('entregas').length)state=defaultState();}
-  else if(!dd.ok){setSyncStatus('⚠ sem conexão com o SharePoint','warn');renderRemoto();return;}
+  else if(!dd.ok){setSyncStatus('⚠ sem conexão com o SharePoint — nada é gravado até reconectar','warn');renderRemoto();return;}
+  _nuvemLida=true;   /* só grava depois de uma leitura confirmada */
   await carregarObras();
   renderRemoto();setSyncStatus('☁ conectado','ok');if(!silencioso)toast('Dados atualizados.');startPolling();
   if(dd.ok&&dd.missing&&ehAdmin()&&!live('entregas').length)setTimeout(()=>{if(!live('entregas').length&&confirm('A Entrega Técnica ainda está vazia. Importar as '+SEED.length+' entregas da planilha “Entrega Técnica.xlsx” agora?'))importarPlanilha();},600);
 }
 let _saveTimer=null;
 function scheduleCloudSave(){if(!msAccount||!podeEditar())return;setSyncStatus('⏳ salvando…','saving');clearTimeout(_saveTimer);_saveTimer=setTimeout(()=>salvarDados(),900);}
+let _nuvemLida=false;
 async function salvarDados(){
-  if(!msAccount||!podeEditar())return;if(salvando){pendente=true;return;}salvando=true;
+  if(!msAccount||!podeEditar())return;if(salvando){pendente=true;return;}
+  if(!_nuvemLida){await sincronizarNuvem(true);if(!_nuvemLida){setSyncStatus('⚠ sem leitura do SharePoint — alterações guardadas neste aparelho, sem gravar','warn');return;}}
+  salvando=true;
   let ok=false,tent=0;
   try{
     while(tent<5&&!ok){tent++;
