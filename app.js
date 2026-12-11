@@ -26,7 +26,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const BASE = typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
 const REDIRECT = BASE;   // https://mcpoirrigacao.github.io/mcpo360/ (cadastrado no Azure)
 const REG = '_mcpo_permissoes.json';
-const VERSAO = '202612111720';   // muda a cada publicação: força o navegador a buscar os módulos novos
+const VERSAO = '202612111830';   // muda a cada publicação: força o navegador a buscar os módulos novos
 
 /* ---------------- módulos ----------------
    niveis: do mais alto para o mais baixo.
@@ -63,6 +63,10 @@ const MODULOS = [
   { id: 'entregas', dir: 'entregas', sigla: 'ET', curto: 'Entrega', nome: 'Entrega Técnica', grupo: 'Operação', desc: 'Entregas técnicas, aprovação da fábrica e pagamento',
     niveis: ['admin', 'consultor', 'comum'], rotulos: { consultor: 'Consultor' }, pasta: { caminhos: ['Entrega Técnica'], criar: true },
     papel: n => n === 'comum' ? 'read' : 'write' },
+  /* Manejo: orçamentos de gestão da irrigação, avaliação de pivôs, plataforma e consumo energético. Consultor vê só os próprios orçamentos. */
+  { id: 'manejo', dir: 'manejo', sigla: 'MA', curto: 'Manejo', nome: 'Manejo', grupo: 'Operação', desc: 'Orçamentos de gestão da irrigação, avaliação, plataforma e energia',
+    niveis: ['admin', 'consultor', 'leitura'], rotulos: { admin: 'Admin (tabela de preços)', consultor: 'Consultor (só os seus)', leitura: 'Leitura' }, pasta: { caminhos: ['Orçamento Manejo'], criar: true },
+    papel: n => n === 'leitura' ? 'read' : 'write' },
   { id: 'crmsam', dir: 'crmsam', sigla: 'CS', curto: 'CRM SAM', nome: 'CRM SAM', grupo: 'Comercial e pessoas', desc: 'Funil de Grandes Contas',
     niveis: ['admin', 'editor', 'comum'], rotulos: { editor: 'Editor (só os seus)' }, pasta: { link: LINK_CRMSAM, caminhos: ['CRM SAM'] },
     papel: n => n === 'comum' ? 'read' : 'write', acesso: [['@crmsam', 'crm_sam_acesso.json']] },
@@ -95,6 +99,7 @@ const FUNCOES = {
   'Treinamentos.Admin': ['treinamentos', 'admin'], 'Treinamentos.Comum': ['treinamentos', 'comum'],
   'Obras.Admin': ['obras', 'admin'], 'Obras.Comum': ['obras', 'comum'],
   'Entregas.Admin': ['entregas', 'admin'], 'Entregas.Consultor': ['entregas', 'consultor'], 'Entregas.Comum': ['entregas', 'comum'],
+  'Manejo.Admin': ['manejo', 'admin'], 'Manejo.Consultor': ['manejo', 'consultor'], 'Manejo.Leitura': ['manejo', 'leitura'],
   'Orcamento.Admin': ['orcamento', 'admin'], 'Orcamento.Gestor': ['orcamento', 'gestor'], 'Orcamento.Comum': ['orcamento', 'comum'],
   'CRMSAM.Admin': ['crmsam', 'admin'], 'CRMSAM.Editor': ['crmsam', 'editor'], 'CRMSAM.Comum': ['crmsam', 'comum'],
 };

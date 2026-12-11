@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<script>/* MCPO 360: aberto fora do MCPO 360, volta para ele */
+(function(){try{if(window.top===window&&!/^(file:|http:\/\/(localhost|127\.))/.test(location.href)){location.replace('../../#manejo');}}catch(e){}})();</script>
+<style id="mcpo360-embed">
+/* MCPO 360: cabeçalho dos módulos compacto (o MCPO 360 já mostra a marca e o login) */
+.brand-logo,.topbar-logo,.topbar-divider{display:none!important}
+header.app-header{display:flex!important;flex-wrap:wrap;align-items:center;column-gap:18px;row-gap:0;padding:4px 14px 0!important;box-shadow:0 1px 4px rgba(0,0,0,.18)!important}
+header.app-header .brand-row{display:contents!important}
+header.app-header .brand-id,header.app-header .brand-block{order:0;display:flex!important;align-items:center;gap:8px;margin:0!important;padding:0!important}
+header.app-header .brand-sub{font-size:12px!important;letter-spacing:1px;margin:0!important;white-space:nowrap}
+header.app-header .brand-row>div:not(.brand-id):not(.brand-block){order:2;margin-left:auto!important;align-items:center!important;gap:10px!important;padding:2px 0!important}
+header.app-header>nav{order:1;flex:1 1 200px;min-width:0;margin:0!important;padding:0!important;border-top:0!important}
+header.app-header>nav button{padding:9px 11px!important;font-size:13.5px!important}
+header.app-header .ms-info{display:none!important}
+header.app-header .ms-btn{padding:3px 10px!important;font-size:12px!important;min-height:0!important}
+header.app-header .sync-status{font-size:11px!important;margin-top:2px!important}
+header.app-header .ref-box,header.app-header .ctl{gap:2px!important}
+header.app-header .ref-box label,header.app-header .ctl label{font-size:10px!important;margin:0!important}
+header.app-header input,header.app-header select{padding:3px 6px!important;font-size:12px!important}
+.topbar{padding:6px 14px!important;min-height:0!important}
+.topbar h1{font-size:14px!important;margin:0!important}
+header.top{padding:8px 16px!important;gap:10px!important}
+header.top .logo,header.top .sep,header.top #subtitle,header.top .eyebrow{display:none!important}
+header.top h1{font-size:20px!important;margin:0!important}
+header.app-header #btn-ms-login,.topbar #btn-ms-login{display:none!important}
+header.app-header>nav{overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+header.app-header>nav button{white-space:nowrap}
+header.app-header .week-box{padding:2px 6px!important;gap:6px!important}
+header.app-header .sync-status{display:inline-block}
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manejo · Orçamento de Serviços de Irrigação — MCPO</title>
+<meta name="claude:search" content="Aplicação de orçamento e proposta comercial para serviços de irrigação: gestão da irrigação, avaliação de pivôs, uso da plataforma de manejo e análise de consumo energético por unidade consumidora. Substitui uma planilha Excel, calcula preços por faixa de área, deslocamento, horas técnicas, descontos, parcelas e margem interna. Importa planilhas .xlsx, guarda histórico de orçamentos e gera a proposta em PDF com visual de documento comercial.">
+<style>
+/* VOICE: sóbrio e técnico, como uma proposta de engenharia agrícola bem feita.
+   IDEA: a planilha vira um talão de proposta: campos à esquerda, a "conta" fechando ao vivo à direita.
+   PICTURE: painel verde-escuro com o valor final grande, composição em barra e a escada de faixas de área.
+   COLOUR and TYPE: verde MaqCampo dominante, azul da água como acento, fundo claro; Manrope em quatro tamanhos.
+   LAYOUT: barra de ações, editor em cartões + resumo fixo à direita; empilha abaixo de 980px. */
+:root{color-scheme:light;--bg:#f3f6f2;--card:#fff;--ink:#13201a;--mut:#5b6a61;--line:#dfe6e0;--soft:#eef4ec;--g:#2f7d2b;--gd:#173f24;--gl:#8dbb7c;--blue:#1ea3d8;--red:#b3261e;--amb:#a15c00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+h2{font-size:18px;margin:0;line-height:1.2}
+.mut{color:var(--mut)}.sm{font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{position:sticky;top:0;z-index:20;background:var(--gd);color:#fff;display:flex;align-items:center;gap:12px;padding:10px max(3vw,14px);flex-wrap:wrap}
+.bar .brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.bar .brand b{font-size:17px;line-height:1.1}.bar .brand span{display:block;font-size:13px;opacity:.75}
+.bar .mark{width:38px;height:38px;border-radius:10px;background:#fff;display:grid;place-items:center;overflow:hidden}
+.bar .mark img{width:34px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 14px;min-height:44px;cursor:pointer;font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn:hover{border-color:var(--g)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.seg button:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+.bar .btn{background:transparent;color:#fff;border-color:#ffffff40;padding:0 12px;font-size:14px}
+.bar .btn:hover{background:#ffffff14;border-color:#fff}
+.bar .btn.pri,.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.bar .btn.pri:hover{background:#178fc0}
+.saved{font-size:13px;opacity:.7;width:100%;text-align:right;margin-top:-6px}
+@media(min-width:900px){.saved{width:auto;margin:0}}
+</style>
+<header class="app-header app">
+  <div class="brand-row">
+    <div class="brand-id"><img class="brand-logo" id="barLogo" alt=""><span class="brand-sub">MANEJO · ORÇAMENTO DE SERVIÇOS DE IRRIGAÇÃO</span></div>
+    <div style="margin-left:auto;display:flex;gap:14px;align-items:flex-start;">
+      <div style="text-align:right;">
+        <button id="btn-ms-login" class="ms-btn" type="button"><span id="ms-login-label">⏳ Inicializando...</span></button>
+        <div id="ms-user-info" class="ms-info"></div>
+        <div id="sync-status" class="sync-status"></div>
+        <span class="saved" id="savedAt"></span>
+      </div>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button type="button" data-act="novo">Novo</button>
+    <button type="button" data-act="rascunhos">Histórico</button>
+    <button type="button" data-act="importar" data-pode="salvar">Importar planilha</button>
+    <button type="button" data-act="salvar" data-pode="salvar">Salvar orçamento</button>
+    <button type="button" data-act="precos">⚙ Tabela de preços</button>
+    <button type="button" class="pri" data-act="apresentar">Gerar Proposta para Cliente</button>
+  </nav>
+  <input type="file" id="fileIn" accept=".xlsx,.xlsm,.xls,.csv,.json" hidden>
+</header>
+<div class="mcpo-bloq" id="mcpoBloq" hidden><div><h2>Sem acesso ao Manejo</h2><p>Seu e-mail não está liberado neste módulo. Peça a um administrador da Central de acessos do MCPO 360.</p></div></div>
+
+<style>
+.wrap{max-width:1320px;margin:0 auto;padding:24px max(3vw,14px) 60px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:18px}
+.card>header{display:flex;align-items:baseline;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.card>header .mut{font-size:13px}
+.card>header .r{margin-left:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.grid .w2{grid-column:span 2}@media(max-width:520px){.grid .w2{grid-column:auto}}
+.f{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--mut)}
+label.f input,label.f select,label.f textarea,.tin{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;font-size:16px;font-weight:500;color:var(--ink);min-height:44px;width:100%}
+label.f textarea{min-height:96px;resize:vertical;line-height:1.5}
+.tin{padding:8px 10px;min-height:40px}
+.num,.mny{text-align:right}
+.inl{display:flex;gap:8px}.inl input{flex:1}
+.inl .btn{padding:0 12px}
+.demo[hidden],.f[hidden]{display:none}
+.demo{background:#fff7e0;border:1px solid #f0d58a;color:var(--ink);border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+details.card>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"Editar";margin-left:auto;font-size:13px;font-weight:700;color:var(--g)}
+details.card[open]>summary::after{content:"Fechar"}
+details.card[open]>summary{margin-bottom:16px}
+.logoBox{width:64px;height:64px;border-radius:12px;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;background:#fff;flex:none;font-weight:800;color:var(--gd);font-size:22px}
+.logoBox img{max-width:100%;max-height:100%}
+</style>
+<main class="wrap app">
+<div>
+  <h2 class="pane-title">Orçamento de Serviços de Irrigação</h2>
+  <p class="pane-desc">Gestão · Avaliação de equipamentos · Plataforma · Consumo energético <span id="nivelTxt"></span></p>
+  <div class="demo" id="demoNote">Os dados abaixo são um exemplo para mostrar os cálculos. Clique em <b>Novo</b> para começar do zero ou em <b>Importar planilha</b> para trazer seus clientes e orçamentos.</div>
+
+  <details class="card" id="empCard">
+    <summary><div class="logoBox" id="empLogoBox"></div><div><h2 id="empNomeView"></h2><div class="mut sm" id="empSubView"></div></div></summary>
+    <div class="grid">
+      <label class="f w2">Nome da empresa<input data-bind="empresa.nome"></label>
+      <label class="f">CNPJ<input data-bind="empresa.cnpj"></label>
+      <label class="f w2">Endereço<input data-bind="empresa.endereco"></label>
+      <label class="f">Cidade/UF<input data-bind="empresa.cidade"></label>
+      <label class="f">Telefone<input data-bind="empresa.telefone" inputmode="tel"></label>
+      <label class="f">E-mail<input data-bind="empresa.email" inputmode="email"></label>
+      <label class="f">Site<input data-bind="empresa.site"></label>
+      <label class="f">Logo (PNG/JPG/SVG)<input type="file" id="logoIn" accept="image/*"></label>
+      <div class="f" style="justify-content:flex-end"><button class="btn" data-act="semLogo" type="button">Usar iniciais</button></div>
+    </div>
+  </details>
+
+  <section class="card">
+    <header><h2>Orçamento</h2><span class="mut">numeração ORÇ-[código do consultor]-[ano]-[sequência]</span></header>
+    <div class="grid">
+      <label class="f">Nº do orçamento<span class="inl"><input data-bind="orc.numero"><button class="btn" type="button" data-act="gerarNum" title="Gerar número pela regra da planilha" aria-label="Gerar número">↻</button></span></label>
+      <label class="f">Consultor<select data-bind="orc.consultor" id="selCons"></select></label>
+      <label class="f">Loja<select data-bind="orc.loja" id="selLoja"></select></label>
+      <label class="f">Data de emissão<input type="date" data-bind="orc.data"></label>
+      <label class="f">Validade (dias)<input class="num" data-bind="orc.validade" data-t="num" inputmode="numeric"></label>
+      <label class="f">Válida até<input id="validaAte" readonly tabindex="-1"></label>
+      <label class="f w2">Descrição do projeto<input data-bind="orc.projeto" placeholder="ex.: 4 pivôs centrais"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <header><h2>Cliente</h2><span class="mut" id="cliHint"></span></header>
+    <div class="grid">
+      <label class="f w2">Empresa / Cliente<input data-bind="cliente.nome" list="dlCli" autocomplete="off"></label>
+      <label class="f">Contato<input data-bind="cliente.contato"></label>
+      <label class="f">Função<input data-bind="cliente.funcao"></label>
+      <label class="f w2">Endereço / Fazenda<input data-bind="cliente.endereco"></label>
+      <label class="f">Município<input data-bind="cliente.municipio"></label>
+      <label class="f">Estado (UF)<input data-bind="cliente.uf" maxlength="2"></label>
+      <label class="f">Telefone<input data-bind="cliente.telefone" inputmode="tel"></label>
+      <label class="f">WhatsApp<input data-bind="cliente.whatsapp" inputmode="tel"></label>
+      <label class="f">E-mail<input data-bind="cliente.email" inputmode="email"></label>
+      <label class="f">CPF / CNPJ<input data-bind="cliente.doc"></label>
+      <label class="f">Inscrição estadual<input data-bind="cliente.ie"></label>
+    </div>
+    <datalist id="dlCli"></datalist>
+  </section>
+
+<style>
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+.seg button{flex:1;border:0;background:none;min-height:44px;cursor:pointer;font-weight:600;font-size:15px;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--g);color:#fff}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+.seg[data-seg="calc.tipo"]{flex-wrap:wrap}.seg[data-seg="calc.tipo"] button{flex:1 1 auto;padding:0 12px}
+@media(max-width:520px){.seg button{font-size:13px;padding:0 4px}}
+.how{margin-top:18px;border-top:1px dashed var(--line);padding-top:16px;display:grid;gap:10px}
+.how div{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:10px;font-size:14px;align-items:baseline}
+.how div b{font-weight:700}.how div span:last-child{font-weight:700;white-space:nowrap}
+@media(max-width:600px){.how div{grid-template-columns:minmax(0,1fr) auto}.how div b{grid-column:1/-1}}
+.ladder{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-top:6px}
+.ladder span{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px;line-height:1.3;color:var(--mut)}
+.ladder span b{display:block;color:var(--ink);font-size:14px}
+.ladder span.on{border-color:var(--g);background:var(--soft);box-shadow:inset 0 -3px 0 var(--g);color:var(--ink)}
+</style>
+  <section class="card">
+    <header><h2>Parâmetros do serviço</h2><span class="mut">os itens calculados abaixo seguem exatamente as fórmulas da planilha</span></header>
+    <div class="grid">
+      <label class="f">Área irrigada (ha)<input class="num" data-bind="calc.ha" data-t="num" inputmode="decimal"></label>
+      <label class="f">Distância da base (km)<input class="num" data-bind="calc.km" data-t="num" inputmode="decimal"></label>
+      <label class="f">Nº de pivôs<input class="num" data-bind="calc.pivos" data-t="num" inputmode="numeric"></label>
+      <label class="f" id="ucBox">Nº de UCs (unidades consumidoras)<input class="num" data-bind="calc.ucs" data-t="num" inputmode="numeric"></label>
+      <label class="f" id="mesBox">Meses de análise<input class="num" data-bind="calc.meses" data-t="num" inputmode="numeric"></label>
+      <div class="f w2">Tipo de serviço<div class="seg" data-seg="calc.tipo"><button type="button" data-v="g">Gestão</button><button type="button" data-v="ga">Gestão + Avaliação</button><button type="button" data-v="a">Apenas avaliação</button><button type="button" data-v="p">Só plataforma</button><button type="button" data-v="e">Consumo energético</button></div></div>
+      <div class="f w2" id="condBox">Condição<div class="seg" data-seg="calc.condicao"><button type="button" data-v="Anual">Anual</button><button type="button" data-v="Safra">Safra</button><button type="button" data-v="Deslocamento">Deslocamento</button></div><span class="sm mut" id="condHint" style="font-weight:500"></span></div>
+      <div class="f w2" id="enerBox">Visita a campo<div class="seg" data-seg="calc.enerVisita"><button type="button" data-v="Não">Não — só análise das faturas</button><button type="button" data-v="Sim">Sim — 1 ida para medir tensões</button></div><span class="sm mut" id="enerHint" style="font-weight:500"></span></div>
+    </div>
+    <div class="how" id="how"></div>
+    <div style="margin-top:14px"><div class="sm mut" id="ladderTit"></div><div class="ladder" id="ladder"></div></div>
+  </section>
+
+<style>
+.items{width:100%;border-collapse:collapse;font-size:14px}
+.items th{text-align:left;font-size:12px;font-weight:700;color:var(--mut);padding:6px 6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.items td{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.items th.n,.items td.n{text-align:right}
+.items td.st{font-weight:700;white-space:nowrap;text-align:right}
+.items .auto td{background:var(--soft)}
+.items .tag{display:inline-block;font-size:12px;font-weight:700;color:var(--g);border:1px solid var(--g);border-radius:20px;padding:1px 8px;white-space:nowrap}
+.items .ro{white-space:nowrap}
+.icon{border:0;background:none;cursor:pointer;width:40px;height:40px;border-radius:8px;color:var(--mut);font-size:18px}
+.icon:hover{background:var(--soft);color:var(--red)}
+.empty{padding:22px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:12px;margin-top:10px}
+.cw-d{min-width:280px}.cw-c{width:120px}.cw-q{width:96px}.cw-u{width:70px}.cw-v{width:120px}.cw-p{width:74px}
+@media(max-width:760px){
+ .items thead{display:none}.items tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+ .items td{border:0;padding:0;display:flex;flex-direction:column;gap:3px}.items td::before{content:attr(data-l);font-size:12px;font-weight:700;color:var(--mut)}
+ .items td.full{grid-column:1/-1}.items td.st,.items td.n{text-align:left}.items .auto td{background:none}.items .auto{background:var(--soft);border-radius:10px;padding:12px}
+ .cw-d{min-width:0}
+}
+</style>
+  <section class="card">
+    <header><h2>Itens e serviços</h2><span class="mut">linhas verdes vêm dos parâmetros; acrescente o que mais precisar</span><button class="btn r" data-act="addItem" type="button">+ Adicionar item</button></header>
+    <div style="overflow-x:auto"><table class="items" id="items"><thead><tr><th class="cw-d">Descrição</th><th class="cw-c">Categoria</th><th class="n cw-q">Qtd</th><th class="cw-u">Un</th><th class="n cw-v">Valor unit.</th><th class="n cw-p">Desc. %</th><th class="n">Subtotal</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="empty" id="itemsEmpty" hidden>Nenhum item. Informe a área e marque Gestão ou Avaliação, ou adicione um item manualmente.</div>
+    <datalist id="dlCat"><option>Gestão</option><option>Deslocamento</option><option>Avaliação</option><option>Serviço</option><option>Material</option><option>Outros</option></datalist>
+  </section>
+
+  <section class="card">
+    <header><h2>Condições comerciais</h2><span class="mut">textos padrão da planilha, ajustados ao orçamento; edite à vontade</span><button class="btn r" data-act="restaurarTextos" type="button">Restaurar textos padrão</button></header>
+    <div class="grid" style="grid-template-columns:minmax(0,1fr)">
+      <label class="f">Objetivo da proposta<textarea data-bind="textos.objetivo" data-txt rows="3"></textarea></label>
+      <label class="f">Escopo — o que está incluso<textarea data-bind="textos.escopo" data-txt rows="9"></textarea></label>
+      <label class="f">Prazo e vigência<textarea data-bind="textos.vigencia" data-txt rows="3"></textarea></label>
+      <label class="f">Forma de pagamento<textarea data-bind="textos.pagamento" data-txt rows="2"></textarea></label>
+      <label class="f">Observações<textarea data-bind="textos.observacoes" data-txt rows="2" placeholder="Opcional"></textarea></label>
+      <label class="f">Termos gerais<textarea data-bind="textos.termos" data-txt rows="3"></textarea></label>
+    </div>
+  </section>
+</div>
+
+<style>
+.sum{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow-y:auto;overscroll-behavior:contain;padding-bottom:4px;scrollbar-width:thin}
+@media(max-width:980px){.sum{position:static;max-height:none;overflow:visible}}
+.tot{background:var(--gd);color:#fff;border-radius:18px;padding:24px;margin-bottom:18px;overflow:hidden;position:relative}
+.tot .lbl{font-size:13px;opacity:.75;font-weight:600}
+.tot .big{font-size:clamp(34px,4.2vw,46px);font-weight:800;line-height:1.05;margin:4px 0 6px;letter-spacing:-.02em;white-space:nowrap}
+.tot .sub{display:flex;gap:16px;flex-wrap:wrap;font-size:15px}.tot .sub b{white-space:nowrap}
+.tot svg{position:absolute;right:-20px;bottom:-8px;width:220px;opacity:.22}
+.comp{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#ffffff22;margin:18px 0 8px}
+.comp i{display:block;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;opacity:.9}.leg span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--c)}
+.rows{display:grid;gap:0}
+.rows div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.rows div span:last-child{white-space:nowrap;font-weight:600}
+.rows .neg span:last-child{color:var(--red)}
+.rows .fin{border:0;font-size:17px;font-weight:800}
+.rows .fin span:last-child{color:var(--g);font-weight:800}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 4px}
+.meter{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:8px 0 4px}.meter i{display:block;height:100%}
+</style>
+<aside class="sum">
+  <div class="tot">
+    <div class="lbl">Valor final da proposta</div>
+    <div class="big" id="vFinal">R$ 0,00</div>
+    <div class="sub"><span><b id="vParc"></b></span><span><b id="vHa"></b></span></div>
+    <div class="comp" id="comp"></div><div class="leg" id="leg"></div>
+    <svg viewBox="0 0 220 60" aria-hidden="true"><path d="M0 34c40-22 80-22 120 0s70 18 100-6" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M20 52c40-16 70-16 110 0s60 10 90-4" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round"/></svg>
+  </div>
+  <section class="card">
+    <header><h2>Resumo financeiro</h2></header>
+    <div class="rows" id="rows"></div>
+    <div class="ctl">
+      <label class="f">Desconto geral (%)<input class="num" data-bind="calc.desconto" data-t="num" inputmode="decimal"></label>
+      <label class="f">Bonificação (R$)<input class="mny" data-bind="calc.bonificacao" data-t="mny" inputmode="decimal"></label>
+      <label class="f">Parcelas<input class="num" data-bind="calc.parcelas" data-t="num" inputmode="numeric"></label>
+      <label class="f">Parcelar sobre<select data-bind="calc.baseParc"><option value="final">Valor final</option><option value="desconto">Total c/ desconto (planilha)</option></select></label>
+    </div>
+  </section>
+  <details class="card" id="intCard">
+    <summary><div><h2>Análise interna</h2><div class="mut sm">aba Custos · não aparece na proposta</div></div></summary>
+    <label class="f" style="margin-bottom:6px">Dias por visita (hospedagem e alimentação)<input class="num" data-bind="calc.diasVisita" data-t="num" data-z inputmode="decimal" id="diasIn"></label><div class="sm mut" id="diasHint" style="margin-bottom:8px"></div>
+    <div class="rows" id="intRows"></div>
+    <div class="meter"><i id="margBar"></i></div>
+    <div class="sm mut" id="margTxt"></div>
+  </details>
+</aside>
+</main>
+
+<style>
+#proposta{display:none;background:#e9ede8;min-height:100vh;padding:0 0 60px}
+body.present #proposta{display:block}body.present .app{display:none}
+.ptools{position:sticky;top:0;z-index:5;display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px max(3vw,14px);background:var(--gd);color:#fff}
+.ptools .btn{background:transparent;color:#fff;border-color:#ffffff40}.ptools .btn.pri{background:var(--blue);border-color:var(--blue)}
+.ptools .sp{margin-right:auto;font-weight:700}
+.ptools .sm{width:100%;opacity:.75}
+.sheet{color-scheme:light;background:#fff;color:#16231b;width:min(210mm,100% - 24px);margin:24px auto;padding:16mm 15mm;box-shadow:0 10px 40px #0002;font-size:13.5px;line-height:1.5}
+.sheet .hd{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.sheet .hd img{height:78px}.sheet .ini{width:70px;height:70px;border-radius:14px;background:#173f24;color:#fff;display:grid;place-items:center;font-weight:800;font-size:26px}
+.sheet .co{text-align:right;font-size:12px;color:#55645b;line-height:1.45}.sheet .co b{display:block;color:#16231b;font-size:14px}
+.sheet .wave{display:block;width:100%;height:22px;margin:12px 0 18px}
+.sheet h1{font-size:28px;line-height:1.1;margin:0 0 4px;color:#173f24;letter-spacing:-.01em}
+.sheet .kick{font-size:13px;color:#1a8fc0;font-weight:700}
+.sheet .meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#dfe6e0;border:1px solid #dfe6e0;border-radius:10px;overflow:hidden;margin:16px 0 20px}
+.sheet .meta div{background:#f6f9f5;padding:8px 12px}.sheet .meta small{display:block;font-size:11px;color:#6a786f;font-weight:600}.sheet .meta b{font-size:14px}
+.sheet h3{font-size:14px;margin:22px 0 8px;color:#173f24;border-bottom:2px solid #2f7d2b;padding-bottom:4px}
+.sheet .cli{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 18px}
+.sheet .cli small{display:block;font-size:11px;color:#6a786f;font-weight:600}
+.sheet ul{margin:4px 0;padding-left:20px}.sheet li{margin:2px 0}.sheet ul ul{list-style:circle}
+.sheet table{width:100%;border-collapse:collapse;font-size:13px}
+.sheet th{text-align:left;font-size:11px;color:#6a786f;border-bottom:1.5px solid #16231b;padding:6px}
+.sheet td{padding:7px 6px;border-bottom:1px solid #e3e9e4}.sheet .n{text-align:right;white-space:nowrap}
+.sheet .tt{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;margin-top:14px;align-items:start}
+.sheet .tt .box div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #e3e9e4}
+.sheet .tt .box .fin{background:#173f24;color:#fff;border-radius:10px;padding:12px 14px;margin-top:8px;border:0;align-items:baseline}
+.sheet .tt .box .fin b{font-size:22px;white-space:nowrap}
+.sheet .tt .box .pc{color:#1a8fc0;font-weight:700;border:0;justify-content:flex-end}
+.sheet .note{font-size:12px;color:#55645b}
+.sheet .sig{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:46px;text-align:center;font-size:12px}
+.sheet .sig div{border-top:1px solid #16231b;padding-top:6px}
+.sheet .foot{margin-top:28px;font-size:11px;color:#6a786f;text-align:center}
+.sheet .avoid{break-inside:avoid;page-break-inside:avoid}
+@media(max-width:640px){.sheet{padding:20px 16px}.sheet .meta,.sheet .cli{grid-template-columns:1fr 1fr}.sheet .tt{grid-template-columns:minmax(0,1fr)}.sheet .co{text-align:left}}
+@media print{
+ @page{size:A4;margin:10mm}
+ body{background:#fff}.app,.ptools,.toast,dialog{display:none!important}
+ #proposta{display:block!important;background:#fff;padding:0}
+ .sheet{box-shadow:none;margin:0;width:auto;padding:0}
+}
+</style>
+<section id="proposta">
+  <div class="ptools"><span class="sp">Modo apresentação</span>
+    <button class="btn" data-act="editar">← Voltar a editar</button>
+    <button class="btn" data-act="imprimir">Imprimir</button>
+    <button class="btn pri" data-act="pdf" id="pdfBtn">Baixar PDF</button>
+    <span class="sm" id="ptHint">Se a janela de impressão não abrir aqui, use Baixar PDF.</span>
+  </div>
+  <div class="sheet" id="sheet"></div>
+</section>
+
+<style>
+dialog{border:0;border-radius:18px;padding:0;width:min(760px,94vw);max-height:88vh;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0005}
+dialog::backdrop{background:#0008}
+dialog .dh{display:flex;align-items:center;gap:10px;padding:18px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:1}
+dialog .dh h2{margin-right:auto}
+dialog .db{padding:18px 22px;overflow:auto}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:none;border-radius:20px;padding:0 14px;min-height:40px;cursor:pointer;font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}
+.list{display:grid;gap:8px}
+.list .it{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.list .it b{display:block}.list .it .v{font-weight:700;white-space:nowrap}
+.search{margin-bottom:12px}
+.ptab{width:100%;border-collapse:collapse;font-size:14px}.ptab th{text-align:left;font-size:12px;color:var(--mut);padding:6px}.ptab td{padding:4px 6px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--gd);color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;z-index:50;box-shadow:0 8px 30px #0004;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+<dialog id="dlgRasc">
+  <div class="dh"><h2>Histórico de orçamentos</h2><button class="btn" data-act="exportJson">Exportar .json</button><button class="icon" data-act="fechar" aria-label="Fechar">✕</button></div>
+  <div class="db">
+    <div class="tabs"><button data-tab="r" aria-pressed="true">Orçamentos salvos</button><button data-tab="h" aria-pressed="false">Importados da planilha</button></div>
+    <input class="tin search" id="busca" placeholder="Buscar por cliente ou número">
+    <div class="list" id="lista"></div>
+  </div>
+</dialog>
+<dialog id="dlgPrec">
+  <div class="dh"><h2>Tabela de preços e custos</h2><button class="icon" data-act="fechar" aria-label="Fechar" style="order:9">✕</button><button class="btn" data-act="resetPrec" data-pode="precos">Valores da planilha</button><button class="btn pri" data-act="salvarPrec" data-pode="precos">Salvar</button></div>
+  <div class="db">
+    <p class="sm" id="precAviso" style="margin-top:0;color:var(--red);font-weight:600" hidden>Somente o Admin do Manejo altera a tabela de preços. Você está vendo os valores em uso.</p>
+    <p class="sm mut" style="margin-top:0">Gestão por faixa de área (R$/ha). Abaixo da 2ª faixa cobra-se um pacote fixo = ha mínimo × valor da 1ª faixa.</p>
+    <table class="ptab" id="ptab"></table>
+    <div class="grid" style="margin-top:16px" id="pgrid"></div>
+    <div class="grid" style="margin-top:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
+      <label class="f">Consultores (Nome;Código;e-mail, um por linha — o e-mail liga o consultor ao login do MCPO 360)<textarea id="pCons" rows="6"></textarea></label>
+      <label class="f">Lojas (uma por linha)<textarea id="pLojas" rows="6"></textarea></label>
+    </div>
+    <div id="quemAcessa" style="margin-top:18px"></div>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<style id="mcpo360-tema">
+/* Manejo no padrão visual do MCPO 360 (cores, fontes, cabeçalho e cartões dos outros módulos) */
+:root{--bg:#f4efe6;--card:#fff;--ink:#1e2b22;--mut:#5f6e62;--line:#d9d0bf;--soft:#eef6ef;--g:#1f8c33;--gd:#03590f;--gl:#8dbb7c;--blue:#c1541c;--red:#a3312a;--amb:#c99a12;
+ --fonte-titulo:'Georgia','Times New Roman',serif;--fonte-corpo:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;--fonte-dado:'Courier New',monospace}
+body{font:15px/1.45 var(--fonte-corpo);background:var(--bg);-webkit-font-smoothing:antialiased}
+header.app-header{background:linear-gradient(135deg,#03590f,#0a7517);color:#fff;padding:18px 20px 0;position:sticky;top:0;z-index:50;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.brand-row{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.brand-logo{height:46px;width:auto;display:block}
+.brand-id{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.brand-sub{font-size:.72rem;text-transform:uppercase;letter-spacing:1.5px;color:#bcdec2}
+nav.tabs{display:flex;gap:2px;margin-top:14px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid rgba(255,255,255,.15)}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{flex:0 0 auto;background:transparent;border:none;color:#a9cfb2;padding:9px 14px;font-size:.82rem;font-weight:600;letter-spacing:.2px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;transition:color .15s,border-color .15s;min-height:0;border-radius:0}
+nav.tabs button:hover{color:#fff;border-bottom-color:rgba(255,255,255,.35)}
+nav.tabs button.pri{color:#fff;background:var(--blue);border-radius:5px 5px 0 0;margin-left:auto}
+nav.tabs button.pri:hover{filter:brightness(1.08)}
+nav.tabs button[hidden]{display:none}
+.ms-btn{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:4px;font-size:.75rem;padding:6px 12px;cursor:pointer;font-weight:600}
+.ms-info{font-size:.7rem;color:#bcdec2;margin-top:3px}
+.sync-status{display:none;font-size:.66rem;margin-top:4px;text-align:right;font-weight:700;padding:2px 8px;border-radius:10px}
+.sync-status.ok{color:#d6f0da;background:rgba(255,255,255,.12)}
+.sync-status.saving{color:#fff;background:rgba(193,84,28,.55)}
+.sync-status.warn{color:#ffe0b2;background:rgba(163,49,42,.5)}
+.saved{display:block;font-size:.66rem;opacity:.8;margin-top:2px;width:auto}
+h2.pane-title{font-family:var(--fonte-titulo);font-size:1.35rem;margin:4px 0 4px;color:var(--gd);font-weight:700}
+p.pane-desc{color:var(--mut);font-size:.86rem;margin:0 0 18px}
+.wrap{padding-top:18px}
+.card{border-radius:6px;padding:16px;margin-bottom:16px}
+.card>header{border-bottom:1px solid #e8dfd0;padding-bottom:8px;margin-bottom:12px}
+.card>header h2,details.card>summary h2{font-family:var(--fonte-corpo);font-size:.78rem;text-transform:uppercase;letter-spacing:1px;color:var(--g);font-weight:700}
+.card>header .mut{font-size:.74rem}
+.f{font-size:.74rem}
+label.f input,label.f select,label.f textarea,.tin{border:1px solid var(--line);border-radius:4px;background:#fffdf9;font-size:.9rem;min-height:38px;padding:8px 9px}
+.tin{min-height:34px;padding:6px 8px}
+.btn{border-radius:5px;font-size:.85rem;font-weight:700;min-height:38px;border:1px solid var(--g);color:var(--g);background:transparent}
+.btn:hover{background:#eef6ef;border-color:var(--g)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:hover{filter:brightness(1.08);background:var(--blue)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.seg button:focus-visible{outline:2px solid var(--g)}
+.seg{border-radius:5px;background:#fffdf9}
+.seg button{font-size:.85rem;min-height:38px}
+.items th{background:var(--gd);color:#fff;font-size:.66rem;text-transform:uppercase;letter-spacing:.4px;padding:8px}
+.items .tag{border-radius:10px}
+.ladder span{border-radius:5px}
+.tot{background:linear-gradient(135deg,#03590f,#0a7517);border-radius:6px}
+.tot .big{font-family:var(--fonte-dado);font-weight:700;letter-spacing:0}
+.rows .fin span:last-child{color:var(--gd)}
+.logoBox{border-radius:6px}
+.empty{border-radius:6px}
+.demo{border-radius:6px}
+.list .it{border-radius:6px}
+.tabs button[data-tab]{border-radius:14px;min-height:34px;font-size:.82rem}
+dialog{border-radius:8px}
+dialog .dh h2{font-family:var(--fonte-titulo);color:var(--gd);font-size:1.15rem}
+.ptools{background:linear-gradient(135deg,#03590f,#0a7517)}
+.ptools .btn{color:#fff;border-color:rgba(255,255,255,.35)}
+.ptools .btn:hover{background:rgba(255,255,255,.15)}
+.ptools .btn.pri{background:var(--blue);border-color:var(--blue)}
+.sum{top:120px;max-height:calc(100vh - 136px)}
+.toast{background:var(--gd);border-radius:6px}
+.mcpo-bloq{position:fixed;inset:0;z-index:80;background:var(--bg);display:grid;place-items:center;padding:24px}
+.mcpo-bloq[hidden]{display:none}
+.mcpo-bloq>div{background:#fff;border:1px solid var(--line);border-radius:6px;padding:24px;max-width:460px}
+.mcpo-bloq h2{font-family:var(--fonte-titulo);color:var(--gd);font-size:1.3rem;margin-bottom:8px}
+body.present header.app-header{display:none!important}
+body.so-leitura [data-pode="salvar"],body.sem-precos [data-pode="precos"]{display:none!important}
+body.sem-precos #dlgPrec input,body.sem-precos #dlgPrec textarea,body.sem-precos #dlgPrec select{pointer-events:none;background:#f4efe6}
+</style>
+
+
+<script>
+{
+const LOGO="data:image/png;base64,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";
+const K='mcpo-orc:';
+const ls={get(k,d){try{const v=localStorage.getItem(K+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(K+k,JSON.stringify(v));return true}catch(e){return false}}};
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf2=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const nfx=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
+const brl=v=>'R$ '+nf2.format(+v||0);
+const num=v=>nfx.format(+v||0);
+const parseBR=s=>{if(typeof s==='number')return s;s=String(s||'').replace(/[R$\s%]/g,'');if(!s)return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const n=parseFloat(s);return isFinite(n)?n:0};
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const dmy=s=>{if(!s)return '';const [y,m,d]=s.split('-');return `${d}/${m}/${y}`};
+const addDays=(s,n)=>{const [y,m,d]=s.split('-').map(Number);return ymd(new Date(y,m-1,d+(+n||0)))};
+const uid=()=>Math.random().toString(36).slice(2,10);
+const get=(o,p)=>p.split('.').reduce((a,k)=>a?.[k],o);
+const setp=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>a=a[k]??={});a[ks.at(-1)]=v};
+
+const DEFP={faixas:[[0,140,187.5],[150,128,170],[200,116,155],[300,105,140],[400,96,128],[500,87,116],[600,79,105],[800,72,95],[1000,65,86],[1250,60,79],[1500,54,72],[1750,49,65],[2000,45,60]],
+ haPacote:80,kmFranquia:150,rsKm:3.5,visAnual:12,visSafra:5,avalHa:10,imposto:12.25,plataformaHa:14.9,custoKm:3.5,hosp:160,alim:80,diasAval:2,platUn:'ha',platAnual:0,platSafra:0,horaTec:400,horasUC:1,enerUn:'uc',enerValor:0,diasEner:1,
+ consultores:[['Rejane Falcão','RF'],['Lucas Xavier','LX'],['Karlos Manuel','KM'],['Felipe Fantoni','FF'],['Paulo Rodrigo','PR'],['Jonas Felipe','JF']],
+ lojas:['CD - Palmas','Balsas','Paragominas','Uruçuí','Teresina','Redenção']};
+const PL={haPacote:'ha mínimo do pacote',kmFranquia:'Km sem cobrança (franquia)',rsKm:'R$ por km (cobrado)',visAnual:'Visitas — anual',visSafra:'Visitas — safra',avalHa:'Avaliação (R$/ha)',imposto:'Imposto NF (%)',plataformaHa:'Plataforma (R$/ha)',custoKm:'Custo por km (R$)',hosp:'Hospedagem por visita (R$)',alim:'Alimentação por visita (R$)',diasAval:'Dias padrão — só avaliação',platAnual:'Só plataforma — preço anual',platSafra:'Só plataforma — preço safra',horaTec:'Hora técnica — energia (R$)',horasUC:'Horas técnicas por UC',diasEner:'Dias padrão — energia'};
+let P=Object.assign(structuredClone(DEFP),ls.get('params',{}));
+if(!P.ucMig){if(P.enerUn==='pivo')P.enerUn='uc';P.ucMig=1;ls.set('params',P)}
+
+const EMP={nome:'MCPO Irrigação S/A',cnpj:'53.801.667/0001-50',endereco:'Q ARS SE 25, Rua SR 15, Conj 11, Lote 12-A',cidade:'Palmas/TO',telefone:'',email:'nayana@maqcampo.com.br',site:'www.maqcampoirrigacao.com',logo:LOGO};
+const blank=()=>({id:uid(),empresa:Object.assign({},EMP,ls.get('empresa',{})),orc:{numero:'',consultor:P.consultores[0]?.[0]||'',loja:P.lojas[0]||'',data:ymd(new Date()),validade:15,projeto:''},
+ cliente:{nome:'',contato:'',funcao:'',endereco:'',municipio:'',uf:'',telefone:'',whatsapp:'',email:'',doc:'',ie:''},
+ calc:{ha:0,km:0,pivos:0,servico:'g',manejo:'Sim',condicao:'Anual',avaliacao:'Não',desconto:0,bonificacao:0,parcelas:12,baseParc:'final',enerVisita:'Não',meses:1},
+ auto:{gestao:{desc:'',disc:0},km:{desc:'',disc:0},aval:{desc:'',disc:0}},extras:[],textos:{},edit:{}});
+const demo=()=>{const s=blank();Object.assign(s.cliente,{nome:'Fazenda Boa Vista',contato:'João Martins',funcao:'Gerente',endereco:'Fazenda Boa Vista',municipio:'Porto Nacional',uf:'TO',telefone:'(63) 99999-0000'});
+ Object.assign(s.calc,{ha:356,km:203,servico:'ga',manejo:'Sim',condicao:'Anual',avaliacao:'Sim',desconto:5,bonificacao:2000});s.orc.projeto='4 pivôs centrais';s.demo=true;return s};
+
+let clientes=ls.get('clientes',[]),hist=ls.get('historico',[]),drafts=ls.get('drafts',[]);
+let S=ls.get('current',null)||demo();
+S=Object.assign(blank(),S);
+
+/* ---------- cálculo (réplica das abas Orçamento e Custos) ---------- */
+function tierIdx(ha){let i=0;P.faixas.forEach((f,k)=>{if(ha>=f[0])i=k});return i}
+function compute(s){
+ normCalc(s);const c=s.calc,t=c.servico,plat=t==='p',ener=t==='e',ev=ener&&c.enerVisita==='Sim',pv=+c.pivos||0,uc=+c.ucs||0,me=Math.max(1,Math.round(+c.meses||1)),ha=+c.ha||0,km=+c.km||0,anual=c.condicao==='Anual',desl=c.condicao==='Deslocamento',vis=anual?P.visAnual:desl?1:P.visSafra,col=anual?2:1,man=c.manejo==='Sim',av=c.avaliacao==='Sim';
+ const L=[],how={};
+ if(man&&ha>0){const i=tierIdx(ha),f=P.faixas[i],rate=f[col],nx=P.faixas[i+1];
+  if(i===0){L.push({id:'gestao',auto:1,cat:'Gestão',def:`Gestão da Irrigação SMART MCPO — pacote até ${num((P.faixas[1]?.[0]||150)-1)} ha (${c.condicao.toLowerCase()})`,qtd:1,un:'pacote',unit:P.haPacote*rate});
+   how.g=[`${num(ha)} ha < ${num(P.faixas[1]?.[0])} ha → pacote mínimo: ${num(P.haPacote)} ha × ${brl(rate)}`,P.haPacote*rate]}
+  else{L.push({id:'gestao',auto:1,cat:'Gestão',def:`Gestão da Irrigação SMART MCPO (${c.condicao.toLowerCase()})`,qtd:ha,un:'ha',unit:rate});
+   how.g=[`${num(ha)} ha na faixa ${num(f[0])}${nx?'–'+num(nx[0]-1):'+'} ha (${c.condicao}) → ${num(ha)} × ${brl(rate)}`,ha*rate]}
+ }else if(man)how.g=['Informe a área para calcular.',0];
+ const qU=u=>u==='ha'?[ha,'ha',`${num(ha)} ha`]:u==='uc'?[uc,uc===1?'UC':'UCs',`${num(uc)} ${uc===1?'UC':'UCs'}`]:u==='pivo'?[pv,pv===1?'pivô':'pivôs',`${num(pv)} ${pv===1?'pivô':'pivôs'}`]:[1,'serviço','valor fixo'];
+ const svc=(id,cat,def,u,val,k)=>{const [q,un,ql]=qU(u);if(!val){how[k]=['Defina o preço em “Tabela de preços”.',0];return}if(!q){how[k]=[u==='ha'?'Informe a área para calcular.':u==='uc'?'Informe o nº de UCs (unidades consumidoras) para calcular.':'Informe o nº de pivôs para calcular.',0];return}
+  L.push({id,auto:1,cat,def,qtd:q,un,unit:val});how[k]=[u==='fixo'?`Valor fixo por serviço: ${brl(val)}`:`${ql} × ${brl(val)}`,q*val]};
+ if(plat)svc('plat','Plataforma',`Acesso à Plataforma SMART MCPO de Gestão da Irrigação, sem visitas a campo (${anual?'12 meses':'safra'})`,P.platUn,anual?P.platAnual:P.platSafra,'p');
+ if(ener){const hU=+P.horasUC||1,ht=+P.horaTec||0;if(!ht)how.e=['Defina o valor da hora técnica em “Tabela de preços”.',0];else if(!uc)how.e=['Informe o nº de UCs (unidades consumidoras) para calcular.',0];
+  else{const q=uc*hU*me;L.push({id:'ener',auto:1,cat:'Energia',def:`Análise do consumo energético (faturas de energia) — ${num(hU)} ${hU===1?'hora técnica':'horas técnicas'} por UC por mês, durante ${me} ${me===1?'mês':'meses'}`,qtd:q,un:'h',unit:ht});how.e=[`${num(uc)} ${uc===1?'UC':'UCs'} × ${num(hU)} h técnica × ${me} ${me===1?'mês':'meses'} × ${brl(ht)}/h`,q*ht]}}
+ if(plat||(ener&&!ev))how.k=['Sem visita a campo — deslocamento não cobrado.',0];
+ else if(km>P.kmFranquia){const q=km*2*vis;L.push({id:'km',auto:1,cat:'Deslocamento',def:desl?`Deslocamento técnico — ${num(km)} km × 2 (ida e volta à fazenda)`:`Deslocamento técnico — ${num(km)} km × 2 (ida e volta) × ${vis} visitas`,qtd:q,un:'km',unit:P.rsKm});
+  how.k=[desl?`${num(km)} km > ${num(P.kmFranquia)} km → ${num(km)} × 2 (só ida e volta à fazenda) × ${brl(P.rsKm)}`:`${num(km)} km > ${num(P.kmFranquia)} km → ${num(km)} × 2 × ${vis} visitas (${c.condicao}) × ${brl(P.rsKm)}`,q*P.rsKm]}
+ else if(!plat&&!(ener&&!ev))how.k=[km>0?`${num(km)} km ≤ ${num(P.kmFranquia)} km → deslocamento incluso, não cobrado.`:'Sem distância informada.',0];
+ if(av&&ha>0){L.push({id:'aval',auto:1,cat:'Avaliação',def:'Avaliação dos equipamentos de irrigação (pivô central) com diagnóstico',qtd:ha,un:'ha',unit:P.avalHa});how.a=[`${num(ha)} ha × ${brl(P.avalHa)}`,ha*P.avalHa]}
+ else if(av)how.a=['Informe a área para calcular.',0];
+ L.forEach(l=>{const o=s.auto[l.id]||{};l.desc=o.desc||l.def;l.disc=+o.disc||0});
+ s.extras.forEach(x=>L.push({id:x.id,cat:x.cat,desc:x.desc,qtd:+x.qtd||0,un:x.un,unit:+x.unit||0,disc:+x.disc||0}));
+ L.forEach(l=>{l.bruto=l.qtd*l.unit;l.total=l.bruto*(1-l.disc/100)});
+ const Q=L.reduce((a,l)=>a+l.total,0),R=(+c.desconto||0)/100,T=Q*(1-R),Sd=Q-T,U=+c.bonificacao||0,V=T-U;
+ const base=c.baseParc==='desconto'?T:V,n=Math.max(1,Math.round(+c.parcelas||1));
+ const grp={};L.forEach(l=>{const g=l.auto?l.cat:'Itens adicionais';grp[g]=(grp[g]||0)+l.total});
+ const um=av||ev,ckm=man?km*2*P.custoKm*vis:(um?km*2*P.custoKm:0),visC=man?vis:(um?1:0),dDef=man?1:(ener?P.diasEner:P.diasAval),dpv=+c.diasVisita>0?+c.diasVisita:dDef,dias=visC*dpv;
+ const I={imp:V*P.imposto/100,plat:man||plat?ha*P.plataformaHa:0,ckm,hosp:P.hosp*dias,alim:P.alim*dias};
+ I.visC=visC;I.dDef=dDef;I.dpv=dpv;I.dias=dias;I.bruta=V-I.imp;I.liq=I.bruta-I.plat-I.ckm-I.hosp-I.alim;I.marg=V?I.liq/V:0;
+ return {L,how,Q,R,T,Sd,U,V,base,n,parc:base/n,porHa:ha?base/ha:0,grp,I,vis,ha,km,man,av,anual,desl,t,plat,ener,ev,pv,uc,me};
+}
+
+/* ---------- textos padrão (aba Auxiliar) ---------- */
+function defTextos(s,C){
+ const c=s.cliente,loc=[c.endereco?`na ${c.endereco}`:'',c.municipio?`localizada no município de ${c.municipio}${c.uf?'/'+c.uf.toUpperCase():''}`:''].filter(Boolean).join(', ');
+ const g='Essa proposta visa implantar o Sistema SMART MCPO de Gestão da Irrigação para área irrigada via pivô central',a='avaliação dos equipamentos de irrigação (pivô central), com aferições completas dos sistemas de irrigação acompanhadas de diagnóstico';
+ const ucs=C.uc?`${num(C.uc)} ${C.uc===1?'unidade consumidora (UC)':'unidades consumidoras (UCs)'}`:'unidades consumidoras (UCs)';
+ const pivs=C.pv?`${num(C.pv)} ${C.pv===1?'pivô central':'pivôs centrais'}`:'pivôs centrais';
+ if(C.plat||C.ener){const P_=['• Acesso à Plataforma SMART MCPO, com dados climáticos, gerenciamento da irrigação, programação de irrigação e previsão de chuva e evapotranspiração;','• Cadastro remoto da área, do solo e da cultura a partir das informações fornecidas pelo cliente;','• Suporte remoto;','• Relatórios mensais e de final de safra de irrigação;','• Não inclui visitas técnicas a campo.'];
+  const E_=[C.me>1?`• Análise mensal das faturas de energia elétrica das unidades consumidoras dos sistemas de irrigação, enviadas pelo cliente, durante ${C.me} meses;`:'• Análise das faturas de energia elétrica das unidades consumidoras dos sistemas de irrigação, enviadas pelo cliente;','• Verificação do consumo por posto tarifário (ponta, fora ponta e horário reservado) e do aproveitamento do horário reservado;','• Verificação da demanda contratada em relação à demanda registrada (ultrapassagem ou ociosidade);','• Relatório com diagnóstico e recomendações para redução do custo com energia;',...(C.ev?['• Uma visita técnica a campo para verificação das tensões nos conjuntos motobomba;','• Quilometragem e alimentação do Técnico Consultor.']:['• Não inclui visita técnica a campo.'])];
+  const ter=[`Valores expressos em reais (R$). Proposta válida até ${dmy(addDays(s.orc.data,s.orc.validade))}.`,C.ev&&C.km>0&&C.km<=P.kmFranquia?`Deslocamento técnico incluso (distância de até ${num(P.kmFranquia)} km da base).`:''].filter(Boolean).join(' ');
+  return {objetivo:C.plat?`Essa proposta visa disponibilizar o acesso à Plataforma SMART MCPO de Gestão da Irrigação para a área irrigada via pivô central, com acompanhamento remoto e sem visitas técnicas a campo.`:`Essa proposta visa realizar a análise do consumo de energia elétrica dos sistemas de irrigação, abrangendo ${ucs}, a partir das faturas de energia, com diagnóstico e recomendações para a redução do custo com energia.`,
+   escopo:['Envolve:',...(C.plat?P_:E_)].join('\n'),
+   vigencia:C.plat?`O acesso à Plataforma SMART MCPO será disponibilizado para uma área de ${num(C.ha)} ha${loc?', '+loc:''}, por um período de ${C.anual?'12 meses':'uma safra'}, podendo o pagamento ser dividido em ${C.n} parcelas fixas e sucessivas.`:`A análise do consumo energético será realizada para ${ucs}${C.pv?`, que atendem ${pivs}`:''}${loc?', '+loc:''}${C.me>1?`, por um período de ${C.me} meses, com entrega de relatório de diagnóstico a cada mês após o recebimento das faturas de energia${C.ev?' (a visita técnica ocorre uma única vez)':''}`:`, com entrega do relatório de diagnóstico após o recebimento das faturas de energia${C.ev?' e da visita técnica':''}`}.`,
+   pagamento:'O pagamento deverá ser por meio de depósito, PIX, cartão de crédito ou DDA do banco. A Nota Fiscal será enviada diretamente ao e-mail cadastrado.',observacoes:'',termos:ter}}
+ const obj=C.man&&C.av?`${g}, bem como a ${a}.`:C.man?`${g}.`:C.av?`Essa proposta visa realizar a ${a}.`:'';
+ const G=['• Implantação do Sistema SMART MCPO de Gestão da Irrigação:','   - Levantamento das características físico-hídricas do solo;','   - Avaliação do Coeficiente de Uniformidade do equipamento;','   - Cadastro das etapas de desenvolvimento da cultura instalada;','   - Monitoramento da uniformidade de desenvolvimento das culturas;','   - Diagnóstico do sistema de irrigação.',`• ${C.vis} visitas técnicas para implantação e acompanhamento do SMART MCPO;`,'• Suporte remoto;','• Acesso à Plataforma SMART MCPO, com dados climáticos, gerenciamento da irrigação, programação de irrigação e previsão de chuva e evapotranspiração;','• Relatórios mensais e de final de safra de irrigação;','• Relatórios de energia;'];
+ const A=['• Aferição das pressões (altura manométrica total, centro e final da tubulação);','• Teste de uniformidade e distribuição de água por meio de ensaio em campo;','• Levantamento do mapa de aspersão em campo;'];
+ const esc_=['Envolve:',...(C.man?G:[]),...(C.av?A:[]),'• Quilometragem e alimentação do Técnico Consultor.'].join('\n');
+ const per=C.anual?'12 meses':`uma safra (${C.vis} visitas técnicas)`;
+ const vig=C.man?`O Sistema SMART MCPO de Gestão da Irrigação será implantado em uma área de ${num(C.ha)} ha${loc?', '+loc:''}, para um período de ${per}, podendo o pagamento ser dividido em ${C.n} parcelas fixas e sucessivas.`:C.av?`A avaliação será realizada em ${num(C.ha)} ha${loc?', '+loc:''}, com entrega do diagnóstico ao final das aferições.`:'';
+ const ter=[`Valores expressos em reais (R$). Proposta válida até ${dmy(addDays(s.orc.data,s.orc.validade))}.`,C.km>0&&C.km<=P.kmFranquia?`Deslocamento técnico incluso (distância de até ${num(P.kmFranquia)} km da base).`:''].filter(Boolean).join(' ');
+ return {objetivo:obj,escopo:esc_,vigencia:vig,pagamento:'O pagamento deverá ser por meio de depósito, PIX, cartão de crédito ou DDA do banco. A Nota Fiscal será enviada diretamente ao e-mail cadastrado.',observacoes:'',termos:ter};
+}
+
+/* ---------- tipo de serviço ---------- */
+function normCalc(s){const c=s.calc;if(!c.servico)c.servico=c.manejo==='Sim'?(c.avaliacao==='Sim'?'ga':'g'):'a';const t=c.servico;
+ c.manejo=(t==='g'||t==='ga')?'Sim':'Não';c.avaliacao=(t==='ga'||t==='a')?'Sim':'Não';
+ if(t==='a'||t==='e')c.condicao='Deslocamento';else if(c.condicao==='Deslocamento')c.condicao='Anual'}
+const tipoDe=s=>{normCalc(s);return s.calc.servico};
+const TIPOS={g:'Gestão da Irrigação',ga:'Gestão da Irrigação e Avaliação de Equipamentos',a:'Avaliação de Equipamentos de Irrigação',p:'Plataforma SMART MCPO de Gestão da Irrigação',e:'Avaliação do Consumo Energético'};
+
+/* ---------- render ---------- */
+function fillSelects(){
+ const sc=$('#selCons'),sl=$('#selLoja');
+ const cons=P.consultores.map(c=>c[0]);if(S.orc.consultor&&!cons.includes(S.orc.consultor))cons.push(S.orc.consultor);
+ const lj=[...P.lojas];if(S.orc.loja&&!lj.includes(S.orc.loja))lj.push(S.orc.loja);
+ sc.innerHTML=cons.map(c=>`<option>${esc(c)}</option>`).join('');sl.innerHTML=['',...lj].map(c=>`<option value="${esc(c)}">${esc(c||'—')}</option>`).join('');
+ $('#dlCli').innerHTML=clientes.map(c=>`<option value="${esc(c.nome)}"></option>`).join('');
+ $('#cliHint').textContent=clientes.length?`${clientes.length} clientes importados — comece a digitar o nome`:'importe a planilha para buscar seus clientes';
+}
+function fmtIn(el,v){if(el.hasAttribute('data-z')&&!(+v))return '';const t=el.dataset.t;return t==='mny'?nf2.format(+v||0):t==='num'?nfx.format(+v||0):(v??'')}
+function fillInputs(){
+ $$('[data-bind]').forEach(el=>{if(el===document.activeElement)return;el.value=fmtIn(el,get(S,el.dataset.bind))});
+ normCalc(S);const tp=tipoDe(S);$$('[data-seg]').forEach(g=>{const v=g.dataset.seg==='calc.tipo'?tp:get(S,g.dataset.seg);g.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.v===v);if(g.dataset.seg==='calc.condicao')b.disabled=(tp==='a'||tp==='e')?b.dataset.v!=='Deslocamento':b.dataset.v==='Deslocamento'})});
+ $('#condBox').hidden=tp==='e';$('#ucBox').hidden=tp!=='e';$('#mesBox').hidden=tp!=='e';$('#enerBox').hidden=tp!=='e';$('#enerHint').textContent=S.calc.enerVisita==='Sim'?'Cobra só a ida e volta à fazenda (franquia de '+num(P.kmFranquia)+' km) e conta 1 viagem nos custos internos.':'Trabalho remoto: sem deslocamento, hospedagem ou alimentação.';
+ $('#condHint').textContent=({a:'Apenas avaliação: o deslocamento é cobrado uma única vez (ida e volta à fazenda).',e:'Consumo energético: o deslocamento é cobrado uma única vez (ida e volta à fazenda).',p:'Só plataforma: sem visitas a campo, a distância não é cobrada. Anual = 12 meses · Safra = período da safra.'})[tp]||'Anual = 12 visitas · Safra = 5 visitas. Deslocamento fica disponível em “Apenas avaliação” e “Consumo energético”.';
+ renderEmpresa();
+}
+function renderEmpresa(){
+ const e=S.empresa,ini=(e.nome||'?').split(/\s+/).filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+ $('#empLogoBox').innerHTML=e.logo?`<img src="${esc(e.logo)}" alt="">`:esc(ini);
+ $('#barLogo').src=e.logo||LOGO;
+ $('#empNomeView').textContent=e.nome||'Sua empresa';$('#empSubView').textContent=[e.cnpj&&'CNPJ '+e.cnpj,e.cidade,e.email].filter(Boolean).join(' · ');
+}
+function renderItems(C){
+ const tb=$('#items tbody');
+ tb.innerHTML=C.L.map(l=>l.auto?`<tr class="auto" data-row="${l.id}">
+  <td class="full" data-l="Descrição"><input class="tin" data-auto="${l.id}" data-f="desc" value="${esc(l.desc)}" aria-label="Descrição"></td>
+  <td data-l="Categoria"><span class="tag" title="Calculado pelos parâmetros">${esc(l.cat)}</span></td>
+  <td class="n ro" data-l="Qtd">${num(l.qtd)}</td><td class="ro" data-l="Un">${esc(l.un)}</td>
+  <td class="n ro" data-l="Valor unit.">${brl(l.unit)}</td>
+  <td class="n" data-l="Desc. %"><input class="tin num" data-auto="${l.id}" data-f="disc" data-t="num" value="${nfx.format(l.disc)}" inputmode="decimal" aria-label="Desconto do item"></td>
+  <td class="st" data-l="Subtotal" id="st-${l.id}">${brl(l.total)}</td><td><span class="icon" title="Calculado pelos parâmetros" style="display:grid;place-items:center">🔒</span></td></tr>`
+ :`<tr data-row="${l.id}">
+  <td class="full" data-l="Descrição"><input class="tin" data-x="${l.id}" data-f="desc" value="${esc(l.desc)}" placeholder="Descrição do item" aria-label="Descrição"></td>
+  <td data-l="Categoria"><input class="tin" data-x="${l.id}" data-f="cat" value="${esc(l.cat)}" list="dlCat" aria-label="Categoria"></td>
+  <td class="n" data-l="Qtd"><input class="tin num" data-x="${l.id}" data-f="qtd" data-t="num" value="${nfx.format(l.qtd)}" inputmode="decimal" aria-label="Quantidade"></td>
+  <td data-l="Un"><input class="tin" data-x="${l.id}" data-f="un" value="${esc(l.un)}" aria-label="Unidade"></td>
+  <td class="n" data-l="Valor unit."><input class="tin mny" data-x="${l.id}" data-f="unit" data-t="mny" value="${nf2.format(l.unit)}" inputmode="decimal" aria-label="Valor unitário"></td>
+  <td class="n" data-l="Desc. %"><input class="tin num" data-x="${l.id}" data-f="disc" data-t="num" value="${nfx.format(l.disc)}" inputmode="decimal" aria-label="Desconto do item"></td>
+  <td class="st" data-l="Subtotal" id="st-${l.id}">${brl(l.total)}</td><td><button class="icon" data-del="${l.id}" aria-label="Remover item" title="Remover">✕</button></td></tr>`).join('');
+ $('#itemsEmpty').hidden=C.L.length>0;
+}
+function renderHow(C){
+ const r=[['Gestão',C.how.g],['Plataforma',C.how.p],['Energia',C.how.e],['Deslocamento',C.how.k],['Avaliação',C.how.a]].filter(x=>x[1]);
+ $('#how').innerHTML=r.map(([n,[t,v]])=>`<div><b>${n}</b><span>${esc(t)}</span><span>${v?brl(v):'—'}</span></div>`).join('');
+ const col=C.anual?2:1,i=C.man&&C.ha>0?tierIdx(C.ha):-1;
+ $('#ladderTit').parentElement.hidden=!C.man;$('#ladderTit').textContent=`Faixas de área · ${S.calc.condicao} (R$/ha)`;
+ $('#ladder').innerHTML=P.faixas.map((f,k)=>{const nx=P.faixas[k+1];const lab=k===0?`< ${num(nx?.[0]??0)} ha`:`${num(f[0])}${nx?'–'+num(nx[0]-1):'+'} ha`;
+  return `<span class="${k===i?'on':''}">${lab}<b>${k===0?brl(f[col]*P.haPacote).replace('R$ ','')+' fixo':nf2.format(f[col])}</b></span>`}).join('');
+}
+const COLORS={'Plataforma':'#7fd6c2','Energia':'#ffd36b','Gestão':'#8dd17c','Deslocamento':'#45c0ef','Avaliação':'#e8f5c8','Itens adicionais':'#b9c4bd'};
+function renderSum(C){
+ $('#vFinal').textContent=brl(C.V);
+ $('#vParc').textContent=`${C.n}× de ${brl(C.parc)}`;$('#vHa').textContent=C.ha?`${brl(C.porHa)}/ha`:'';
+ const tot=Object.values(C.grp).reduce((a,b)=>a+b,0)||1;
+ $('#comp').innerHTML=Object.entries(C.grp).map(([g,v])=>`<i style="width:${Math.max(0,v/tot*100)}%;background:${COLORS[g]}" title="${esc(g)}"></i>`).join('');
+ $('#leg').innerHTML=Object.entries(C.grp).map(([g,v])=>`<span style="--c:${COLORS[g]}">${esc(g)} ${Math.round(v/tot*100)}%</span>`).join('');
+ const row=(a,b,cl='')=>`<div class="${cl}"><span>${a}</span><span>${b}</span></div>`;
+ $('#rows').innerHTML=Object.entries(C.grp).map(([g,v])=>row(esc(g),brl(v))).join('')+row('<b>Total do orçamento</b>','<b>'+brl(C.Q)+'</b>')
+  +(C.R?row(`Desconto geral (${nfx.format(C.R*100)}%)`,'− '+brl(C.Sd),'neg'):'')+(C.U?row('Bonificação','− '+brl(C.U),'neg'):'')+row('Valor final',brl(C.V),'fin');
+ const I=C.I;$('#intRows').innerHTML=row('Valor final',brl(C.V))+row(`Imposto NF (${nfx.format(P.imposto)}%)`,'− '+brl(I.imp),'neg')+row('Receita bruta',brl(I.bruta))
+  +row(`Plataforma (${brl(P.plataformaHa)}/ha)`,'− '+brl(I.plat),'neg')+row('Custos km','− '+brl(I.ckm),'neg')+row(`Hospedagem (${num(I.dias)} × ${brl(P.hosp)})`,'− '+brl(I.hosp),'neg')+row(`Alimentação (${num(I.dias)} × ${brl(P.alim)})`,'− '+brl(I.alim),'neg')+row('Receita líquida',brl(I.liq),'fin');
+ $('#diasIn').placeholder=`automático: ${num(I.dDef)}`;$('#diasHint').textContent=I.visC?`${I.visC} ${I.visC>1?'visitas':'viagem'} × ${num(I.dpv)} ${I.dpv==1?'dia':'dias'} = ${num(I.dias)} diárias${+S.calc.diasVisita>0?'':' (padrão da planilha)'}. Ex.: 1 dia para ir + 2 de serviço + 1 para voltar = 4.`:'Sem visitas neste orçamento.';
+ const m=I.marg,c=m<.15?'var(--red)':m<.3?'var(--amb)':'var(--g)';
+ $('#margBar').style.cssText=`width:${Math.max(0,Math.min(100,m*100))}%;background:${c}`;
+ $('#margTxt').innerHTML=`Margem líquida: <b style="color:${c}">${nfx.format(m*100)}%</b> do valor final`;
+ $('#validaAte').value=dmy(addDays(S.orc.data,S.orc.validade));
+ $('#demoNote').hidden=!S.demo;
+}
+let C;
+function syncTextos(force){
+ const d=defTextos(S,C);
+ Object.keys(d).forEach(k=>{if(force||!S.edit[k]){S.textos[k]=d[k];if(force)S.edit[k]=false}});
+ $$('[data-txt]').forEach(el=>{if(el!==document.activeElement)el.value=get(S,el.dataset.bind)||''});
+}
+function update(full){
+ C=compute(S);
+ if(full)renderItems(C);else C.L.forEach(l=>{const e=$('#st-'+l.id);if(e)e.textContent=brl(l.total)});
+ renderHow(C);renderSum(C);syncTextos(false);autosave();
+}
+let svT;function autosave(){clearTimeout(svT);svT=setTimeout(()=>{ls.set('current',S)},400)}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3200)}
+
+/* ---------- numeração ORÇ-XX-AAAA-N ---------- */
+function gerarNum(){
+ const cod=(P.consultores.find(c=>c[0].trim()===S.orc.consultor.trim())?.[1]||'XX').trim();
+ const all=[...drafts.map(d=>d.state.orc),...hist.map(h=>({consultor:h.consultor,numero:h.numero}))].filter(o=>o&&o.numero!==S.orc.numero);
+ const seq=all.filter(o=>(o.consultor||'').trim()===S.orc.consultor.trim()).length+1;
+ S.orc.numero=`ORÇ-${cod}-${new Date().getFullYear()}-${seq}`;
+}
+
+/* ---------- eventos ---------- */
+document.addEventListener('input',e=>{
+ const t=e.target;
+ if(t.dataset.bind){const p=t.dataset.bind,v=t.dataset.t?parseBR(t.value):t.value;setp(S,p,v);S.demo=false;
+  if(t.hasAttribute('data-txt')){S.edit[p.split('.')[1]]=true;autosave();return}
+  if(p.startsWith('empresa.')){renderEmpresa();ls.set('empresa',S.empresa)}
+  if(p==='cliente.nome'){const m=clientes.find(c=>c.nome.trim().toLowerCase()===t.value.trim().toLowerCase());if(m){Object.assign(S.cliente,m);fillInputs();toast('Dados do cliente preenchidos')}}
+  update(p==='calc.ha'||p==='calc.km');return}
+ if(t.dataset.auto){const o=S.auto[t.dataset.auto];o[t.dataset.f]=t.dataset.f==='disc'?parseBR(t.value):t.value;update(false);return}
+ if(t.dataset.x){const x=S.extras.find(i=>i.id===t.dataset.x);if(!x)return;const f=t.dataset.f;x[f]=['qtd','unit','disc'].includes(f)?parseBR(t.value):t.value;update(false)}
+});
+document.addEventListener('focusout',e=>{const t=e.target;if(t.dataset&&t.dataset.t){t.value=fmtIn(t,parseBR(t.value))}});
+document.addEventListener('focusin',e=>{const t=e.target;if(t.matches&&t.matches('.num,.mny')&&t.select)setTimeout(()=>t.select(),0)});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.bind==='orc.consultor'){gerarNum();fillInputs();update(false)}});
+document.addEventListener('click',e=>{
+ const sb=e.target.closest('[data-seg] button');if(sb){const g=sb.parentElement.dataset.seg,v=sb.dataset.v;S.demo=false;
+  if(g==='calc.tipo'){S.calc.servico=v;normCalc(S)}
+  else setp(S,g,v);fillInputs();update(true);return}
+ const del=e.target.closest('[data-del]');if(del){S.extras=S.extras.filter(x=>x.id!==del.dataset.del);update(true);return}
+ const tab=e.target.closest('[data-tab]');if(tab){$$('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b===tab));renderLista();return}
+ const op=e.target.closest('[data-open]');if(op){abrir(op.dataset.open,op.dataset.src);return}
+ const rm=e.target.closest('[data-rm]');if(rm){const d=drafts.find(x=>x.id===rm.dataset.rm);if(!d||!MC.podeAlterar(d)){toast('Você não pode excluir este orçamento.');return}if(!confirm('Excluir este orçamento do histórico? Ele sai da pasta Orçamento Manejo para todos.'))return;MC.excluirOrc(d).then(ok=>{if(!ok&&MC.nuvem()){toast('Não foi possível excluir no SharePoint.');return}drafts=drafts.filter(x=>x.id!==d.id);ls.set('drafts',drafts);renderLista()});return}
+ const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
+ ({novo(){S=blank();MC.consultorPadrao();gerarNum();fillSelects();fillInputs();update(true);toast('Novo orçamento')},
+  salvar(){if(!MC.podeSalvar()){toast('Seu nível no Manejo é só leitura.');return}S.demo=false;const i=drafts.findIndex(d=>d.id===S.id);
+   if(i>=0&&!MC.podeAlterar(drafts[i])){S.id=uid()}const j=drafts.findIndex(d=>d.id===S.id),ant=j>=0?drafts[j]:null;
+   const d={id:S.id,at:Date.now(),autor:(ant&&ant.autor)||MC.email(),state:structuredClone(S)};if(j>=0)drafts[j]=d;else drafts.unshift(d);
+   const ok=ls.set('drafts',drafts);MC.gravarOrc(d).then(nv=>{$('#savedAt').textContent=nv||ok?`Salvo às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`:'';toast(nv?'Orçamento salvo no SharePoint (Orçamento Manejo)':MC.nuvem()?'Não foi possível gravar no SharePoint — ficou salvo só neste navegador':ok?'Orçamento salvo no histórico':'Não foi possível salvar: armazenamento do navegador indisponível')})},
+  rascunhos(){$('#busca').value='';renderLista();$('#dlgRasc').showModal()},
+  fechar(){a.closest('dialog').close()},
+  importar(){if(!MC.podeSalvar()){toast('Seu nível no Manejo é só leitura.');return}$('#fileIn').click()},
+  precos(){renderPrec();$('#precAviso').hidden=MC.podePrecos();$('#quemAcessa').innerHTML=MC.quemAcessa();$('#dlgPrec').showModal()},
+  salvarPrec(){if(!MC.podePrecos()){toast('Somente o Admin do Manejo altera a tabela de preços.');return}lerPrec();ls.set('params',P);$('#dlgPrec').close();fillSelects();fillInputs();update(true);MC.gravarParams().then(ok=>toast(ok?'Tabela de preços atualizada no SharePoint':MC.nuvem()?'Tabela atualizada só neste navegador — falha ao gravar no SharePoint':'Tabela de preços atualizada'))},
+  resetPrec(){P=structuredClone(DEFP);renderPrec()},
+  gerarNum(){gerarNum();fillInputs();autosave()},
+  addItem(){S.extras.push({id:uid(),desc:'',cat:'Serviço',qtd:1,un:'un',unit:0,disc:0});update(true);setTimeout(()=>$('#items tbody tr:last-child input')?.focus(),0)},
+  restaurarTextos(){syncTextos(true);autosave();toast('Textos padrão restaurados')},
+  semLogo(){S.empresa.logo='';ls.set('empresa',S.empresa);renderEmpresa();autosave()},
+  apresentar(){renderSheet();document.body.classList.add('present');scrollTo(0,0)},
+  editar(){document.body.classList.remove('present');scrollTo(0,0)},
+  imprimir(){try{window.print()}catch(err){toast('Impressão bloqueada aqui — use Baixar PDF')}},
+  pdf(){baixarPdf()},
+  exportJson(){salvarArquivo(`Orcamento ${S.orc.numero||'rascunho'}.json`,JSON.stringify({tipo:'orcamento-manejo',versao:1,state:S,drafts},null,1))}
+ })[act]?.();
+});
+$('#busca').addEventListener('input',renderLista);
+$('#logoIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{S.empresa.logo=r.result;ls.set('empresa',S.empresa);renderEmpresa();autosave()};r.readAsDataURL(f)});
+
+/* ---------- rascunhos / histórico ---------- */
+function renderLista(){
+ const q=$('#busca').value.trim().toLowerCase(),tabH=$('[data-tab="h"]').getAttribute('aria-pressed')==='true';
+ let items=tabH?hist.map((h,i)=>[h,i]).filter(([h])=>MC.veHist(h)).map(([h,i])=>({k:String(i),src:'h',num:h.numero,cli:h.cliente,sub:`${dmy(h.data)} · ${num(h.ha)} ha · ${h.manejo==='Sim'?'Gestão '+h.condicao:''}${h.avaliacao==='Sim'?' + Avaliação':''}`,v:h.valorFinal}))
+  :drafts.filter(d=>MC.ve(d)).map(d=>({k:d.id,src:'r',num:d.state.orc.numero,cli:d.state.cliente.nome,sub:'salvo em '+new Date(d.at).toLocaleString('pt-BR')+(d.autor?' por '+d.autor:''),v:compute(d.state).V,rm:MC.podeAlterar(d)}));
+ if(q)items=items.filter(i=>(i.num+' '+i.cli).toLowerCase().includes(q));
+ $('#lista').innerHTML=items.length?items.map(i=>`<div class="it"><div><b>${esc(i.cli||'Sem cliente')}</b><span class="sm mut">${esc(i.num||'')} · ${esc(i.sub)}</span></div><span class="v">${i.v!=null&&i.v!==''?brl(i.v):''}</span><span style="display:flex;gap:4px"><button class="btn" data-open="${esc(i.k)}" data-src="${i.src}">Abrir</button>${i.src==='r'&&i.rm?`<button class="icon" data-rm="${esc(i.k)}" aria-label="Excluir orçamento">✕</button>`:''}</span></div>`).join('')
+  :`<div class="empty">${tabH?'Nenhum orçamento importado. Use “Importar planilha” com o arquivo Plan_Orçamento_Manejo.':(MC.nivel()==='consultor'?'Nenhum orçamento seu salvo ainda.':'Nenhum orçamento salvo ainda.')}</div>`;
+}
+function abrir(k,src){
+ if(src==='r'){const d=drafts.find(x=>x.id===k);if(!d)return;S=Object.assign(blank(),structuredClone(d.state))}
+ else{const h=hist[+k];if(!h)return;S=blank();S.orc=Object.assign(S.orc,{numero:h.numero,consultor:(h.consultor||'').trim(),loja:h.loja||'',data:h.data||S.orc.data,projeto:h.projeto||''});
+  const m=clientes.find(c=>c.nome.trim().toLowerCase()===(h.cliente||'').trim().toLowerCase());Object.assign(S.cliente,m||{nome:h.cliente});
+  delete S.calc.servico;Object.assign(S.calc,{ha:+h.ha||0,km:+h.km||0,manejo:h.manejo==='Sim'?'Sim':'Não',condicao:h.condicao==='Safra'?'Safra':'Anual',avaliacao:h.avaliacao==='Sim'?'Sim':'Não',desconto:+h.desconto||0,bonificacao:+h.bonificacao||0});
+  S.id=uid()}
+ $('#dlgRasc').close();fillSelects();fillInputs();update(true);toast('Orçamento aberto')
+}
+
+/* ---------- tabela de preços ---------- */
+function renderPrec(){
+ $('#ptab').innerHTML='<tr><th>A partir de (ha)</th><th>Safra (R$/ha)</th><th>Anual (R$/ha)</th></tr>'+P.faixas.map((f,i)=>`<tr>${f.map((v,j)=>`<td><input class="tin num" data-pf="${i}-${j}" value="${nfx.format(v)}" inputmode="decimal" ${i===0&&j===0?'readonly':''} aria-label="Faixa ${i+1}"></td>`).join('')}</tr>`).join('');
+ const uo=v=>[['ha','por hectare'],['uc','por UC (unidade consumidora)'],['pivo','por pivô'],['fixo','valor fixo']].map(([k,l])=>`<option value="${k}" ${v===k?'selected':''}>${l}</option>`).join('');
+ $('#pgrid').innerHTML=Object.entries(PL).map(([k,l])=>`<label class="f">${l}<input class="num" data-pk="${k}" value="${nfx.format(P[k])}" inputmode="decimal"></label>`).join('')+`<label class="f">Só plataforma — cobrança<select id="pPlatUn">${uo(P.platUn)}</select></label>`;
+ $('#pCons').value=P.consultores.map(c=>c.filter((v,i)=>i<2||v).join(';')).join('\n');$('#pLojas').value=P.lojas.join('\n');
+}
+function lerPrec(){
+ $$('[data-pf]').forEach(i=>{const [a,b]=i.dataset.pf.split('-').map(Number);P.faixas[a][b]=parseBR(i.value)});P.faixas.sort((a,b)=>a[0]-b[0]);
+ $$('[data-pk]').forEach(i=>P[i.dataset.pk]=parseBR(i.value));P.platUn=$('#pPlatUn').value;
+ P.consultores=$('#pCons').value.split('\n').map(l=>l.split(';').map(s=>s.trim())).filter(c=>c[0]).map(c=>[c[0],c[1]||c[0].split(/\s+/).map(w=>w[0]).join('').toUpperCase(),(c[2]||'').toLowerCase()]);
+ P.lojas=$('#pLojas').value.split('\n').map(s=>s.trim()).filter(Boolean);
+}
+
+/* ---------- importação (SheetJS) ---------- */
+const libs={};
+function loadScript(src){return libs[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete libs[src];no(new Error('Falha ao carregar biblioteca'))};document.head.appendChild(s)})}
+const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',PDF_URL='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
+const toYmd=v=>v instanceof Date?ymd(new Date(v.getTime()+432e5)):(typeof v==='number'?ymd(new Date(Date.UTC(1899,11,30)+v*864e5+432e5)):'');
+function tabela(rows,marca){const i=rows.findIndex(r=>r.some(c=>norm(c)===norm(marca)));if(i<0)return null;const h=rows[i].map(norm);
+ return rows.slice(i+1).map(r=>{const o={};h.forEach((k,j)=>{if(k)o[k]=r[j]});return o})}
+$('#fileIn').addEventListener('change',async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{
+  if(/\.json$/i.test(f.name)){const d=JSON.parse(await f.text());if(d.drafts){const ids=new Set(drafts.map(x=>x.id));d.drafts.forEach(x=>{if(!ids.has(x.id)){x.autor=x.autor||MC.email();drafts.push(x);MC.gravarOrc(x)}});ls.set('drafts',drafts)}
+   if(d.state){S=Object.assign(blank(),d.state);fillSelects();fillInputs();update(true)}toast('Arquivo .json carregado');return}
+  toast('Lendo planilha…');await loadScript(XLSX_URL);
+  const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+  const rows=n=>wb.Sheets[n]?XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}):null;
+  let nc=0,nh=0,ni=0;
+  for(const n of wb.SheetNames){const r=rows(n);
+   const tc=tabela(r,'Empresa/Cliente');
+   if(tc){const novos=tc.filter(o=>String(o['empresa/cliente']||'').trim()).map(o=>({nome:String(o['empresa/cliente']).trim(),contato:String(o.contato||'').trim(),funcao:String(o.funcao||''),endereco:String(o.endereco||''),municipio:String(o.municipio||''),uf:String(o.estado||''),telefone:String(o['telefone 1']||''),whatsapp:String(o.whatsapp||''),email:String(o['e-mail']||''),doc:String(o['cpf/cnpj']||''),ie:String(o.ie||'')}));
+    const mp=new Map(clientes.map(c=>[c.nome.toLowerCase(),c]));novos.forEach(c=>mp.set(c.nome.toLowerCase(),c));clientes=[...mp.values()];nc+=novos.length}
+   const to=tabela(r,'Nº do Orçamento');
+   if(to&&to.length&&'ha' in to[0]){const hs=to.filter(o=>String(o.cliente||'').trim()&&o['nº do orcamento']).map(o=>{const d=+o.desconto||0;return{numero:String(o['nº do orcamento']),data:toYmd(o['data do orcamento']),cliente:String(o.cliente).trim(),consultor:String(o.consultor||'').trim(),loja:String(o.loja||''),projeto:String(o['descricao do projeto']||'').trim(),ha:+o.ha||0,km:+o.km||0,manejo:String(o.manejo||''),condicao:String(o.condicao||''),avaliacao:String(o['avaliacao do equipamento']||''),desconto:d<=1?d*100:d,bonificacao:+o.bonificacao||0,valorFinal:o['valor final']===''?null:+o['valor final']}});
+    const mp=new Map(hist.map(h=>[h.numero,h]));hs.forEach(h=>mp.set(h.numero,h));hist=[...mp.values()];nh+=hs.length}
+   const tk=r&&r.some(x=>x.some(c=>norm(c)==='consultor'))&&r.some(x=>x.some(c=>norm(c)==='codigo'))?r:null;
+   if(tk){const ri=tk.findIndex(x=>x.some(c=>norm(c)==='codigo'));const ci=tk[ri].findIndex(c=>norm(c)==='consultor'),li=tk[ri].findIndex(c=>norm(c)==='lojas');
+    const cs=tk.slice(ri+1).map(x=>[String(x[ci]||'').trim(),String(x[ci+1]||'').trim()]).filter(c=>c[0]&&c[1]);if(cs.length&&MC.podePrecos()){const em=new Map(P.consultores.map(c=>[c[0].toLowerCase(),c[2]||'']));P.consultores=cs.map(c=>[c[0],c[1],em.get(c[0].toLowerCase())||''])}
+    if(li>=0&&MC.podePrecos()){const lj=tk.slice(ri+1).map(x=>String(x[li]||'').trim()).filter(Boolean);if(lj.length)P.lojas=lj}if(MC.podePrecos()){ls.set('params',P);MC.gravarParams()}}
+   const ti=r&&(tabela(r,'descricao')||tabela(r,'descrição'));
+   if(ti&&!tc&&!to){ti.forEach(o=>{const d=o.descricao||o['descrição'];if(!String(d||'').trim())return;S.extras.push({id:uid(),desc:String(d),cat:String(o.categoria||'Serviço'),qtd:parseBR(o.quantidade??o.qtd??1),un:String(o.un||o.unidade||'un'),unit:parseBR(o['valor unitario']??o['valor unit.']??o.valor??0),disc:parseBR(o.desconto??0)});ni++})}
+  }
+  ls.set('clientes',clientes);ls.set('historico',hist);fillSelects();fillInputs();update(true);if(nc)MC.gravarClientes();if(nh)MC.gravarHist();
+  if(nh){$$('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab==='h'));$('#busca').value='';renderLista();$('#dlgRasc').showModal()}
+  toast(nc||nh||ni?`Importado: ${nc} clientes, ${nh} orçamentos${ni?', '+ni+' itens':''}`:'Nenhuma tabela reconhecida no arquivo');
+ }catch(err){toast('Não consegui ler o arquivo: '+err.message)}
+});
+
+/* ---------- proposta / PDF ---------- */
+function escopoHtml(t){let h='',open=false,sub=false;
+ String(t||'').split('\n').forEach(l=>{const s=l.trim();if(!s)return;
+  if(/^[-–]/.test(s)){if(!open){h+='<ul>';open=true}if(!sub){h=h.replace(/<\/li>$/,'');h+='<ul>';sub=true}h+=`<li>${esc(s.replace(/^[-–]\s*/,''))}</li>`}
+  else if(/^[•*]/.test(s)){if(sub){h+='</ul></li>';sub=false}if(!open){h+='<ul>';open=true}h+=`<li>${esc(s.replace(/^[•*]\s*/,''))}</li>`}
+  else{if(sub){h+='</ul></li>';sub=false}if(open){h+='</ul>';open=false}h+=`<p style="margin:4px 0">${esc(s)}</p>`}});
+ if(sub)h+='</ul></li>';if(open)h+='</ul>';return h}
+const para=t=>String(t||'').split('\n').filter(s=>s.trim()).map(s=>`<p style="margin:4px 0">${esc(s)}</p>`).join('');
+function renderSheet(){
+ C=compute(S);const e=S.empresa,c=S.cliente,o=S.orc,tipo=TIPOS[C.t]||TIPOS.g;
+ const ini=(e.nome||'?').split(/\s+/).filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+ const cf=(l,v)=>v?`<div><small>${l}</small>${esc(v)}</div>`:'';
+ const anyDisc=C.L.some(l=>l.disc);
+ $('#sheet').innerHTML=`
+ <div class="hd">${e.logo?`<img src="${esc(e.logo)}" alt="">`:`<div class="ini">${esc(ini)}</div>`}
+  <div class="co"><b>${esc(e.nome)}</b>${esc(e.endereco)}${e.cidade?'<br>'+esc(e.cidade):''}${e.cnpj?'<br>CNPJ: '+esc(e.cnpj):''}${[e.telefone,e.email].filter(Boolean).length?'<br>'+esc([e.telefone,e.email].filter(Boolean).join(' · ')):''}${e.site?'<br>'+esc(e.site):''}</div></div>
+ <svg class="wave" viewBox="0 0 800 22" preserveAspectRatio="none"><path d="M0 12C120 0 240 0 360 12S600 24 800 6" stroke="#2f7d2b" stroke-width="3" fill="none"/><path d="M0 18C140 8 260 8 400 18S640 26 800 14" stroke="#1ea3d8" stroke-width="2" fill="none"/></svg>
+ <div class="kick">Proposta comercial</div><h1>${tipo}</h1>
+ <div class="meta"><div><small>Nº do orçamento</small><b>${esc(o.numero||'—')}</b></div><div><small>Emissão</small><b>${dmy(o.data)}</b></div><div><small>Válida até</small><b>${dmy(addDays(o.data,o.validade))}</b></div><div><small>Consultor</small><b>${esc(o.consultor||'—')}</b></div></div>
+ <div class="avoid"><h3>Cliente</h3><div class="cli">${cf('Cliente',c.nome)}${cf('Contato',[c.contato,c.funcao].filter(Boolean).join(' — '))}${cf('Endereço',c.endereco)}${cf('Município/UF',[c.municipio,c.uf.toUpperCase()].filter(Boolean).join('/'))}${cf('Telefone',[c.telefone,c.whatsapp].filter(Boolean).join(' · '))}${cf('E-mail',c.email)}${cf('CPF/CNPJ',c.doc)}${cf('Inscrição estadual',c.ie)}${cf('Área irrigada',C.ha?num(C.ha)+' ha':'')}${cf('Pivôs',C.pv?num(C.pv):'')}${cf('Unidades consumidoras',C.ener&&C.uc?num(C.uc):'')}${cf('Distância',C.km?num(C.km)+' km':'')}${cf('Projeto',o.projeto)}</div></div>
+ ${S.textos.objetivo?`<div class="avoid"><h3>Objetivo</h3>${para(S.textos.objetivo)}</div>`:''}
+ ${S.textos.escopo?`<div class="avoid"><h3>Escopo dos serviços</h3>${escopoHtml(S.textos.escopo)}</div>`:''}
+ <div class="avoid"><h3>Investimento</h3>
+ <table><thead><tr><th>Descrição</th><th class="n">Qtd</th><th class="n">Valor unit.</th>${anyDisc?'<th class="n">Desc.</th>':''}<th class="n">Subtotal</th></tr></thead><tbody>
+ ${C.L.map(l=>{const k=l.id==='km';return `<tr><td>${esc(k?(S.auto.km.desc||'Deslocamento técnico (ida e volta)'):l.desc)}</td><td class="n">${k?'1':num(l.qtd)+' '+esc(l.un)}</td><td class="n">${brl(k?l.bruto:l.unit)}</td>${anyDisc?`<td class="n">${l.disc?nfx.format(l.disc)+'%':'—'}</td>`:''}<td class="n">${brl(l.total)}</td></tr>`}).join('')||'<tr><td colspan="5">Nenhum item.</td></tr>'}
+ </tbody></table>
+ <div class="tt"><div class="note">${C.km>0&&C.km<=P.kmFranquia?`Deslocamento técnico incluso (até ${num(P.kmFranquia)} km da base).<br>`:''}${C.ha?`Equivale a ${brl(C.porHa)} por hectare.`:''}</div>
+  <div class="box"><div><span>Total do orçamento</span><span>${brl(C.Q)}</span></div>${C.R?`<div><span>Desconto (${nfx.format(C.R*100)}%)</span><span>− ${brl(C.Sd)}</span></div>`:''}${C.U?`<div><span>Bonificação</span><span>− ${brl(C.U)}</span></div>`:''}
+  <div class="fin"><span>Valor final</span><b>${brl(C.V)}</b></div><div class="pc">ou ${C.n}× de ${brl(C.parc)}</div></div></div></div>
+ <div class="avoid"><h3>Condições comerciais</h3>
+ ${S.textos.vigencia?`<p style="margin:4px 0"><b>Prazo e vigência.</b> ${esc(S.textos.vigencia)}</p>`:''}
+ ${S.textos.pagamento?`<p style="margin:4px 0"><b>Forma de pagamento.</b> ${esc(S.textos.pagamento)}</p>`:''}
+ ${S.textos.observacoes?`<p style="margin:4px 0"><b>Observações.</b> ${esc(S.textos.observacoes)}</p>`:''}
+ ${S.textos.termos?`<p style="margin:4px 0"><b>Termos gerais.</b> ${esc(S.textos.termos)}</p>`:''}</div>
+ <div class="sig avoid"><div>${esc(e.nome)}<br><span class="note">${esc(o.consultor)}</span></div><div>${esc(c.nome||'Cliente')}<br><span class="note">De acordo</span></div></div>
+ <div class="foot">${esc([e.nome,e.site,e.email].filter(Boolean).join(' · '))}</div>`;
+}
+let DL=null;
+(async()=>{try{if(window.claude&&window.claude.use)DL=await window.claude.use('downloads')}catch(err){}})();
+async function salvarArquivo(nome,data){
+ nome=nome.replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\s+/g,' ').trim();
+ if(!DL){try{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data])),a=document.createElement('a');a.href=u;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Arquivo salvo')}catch(err){toast('Download indisponível nesta visualização')}return}
+ try{await DL.save({filename:nome,data});toast('Arquivo salvo')}catch(err){toast(err&&err.code==='declined'?'Download cancelado':'Não foi possível salvar o arquivo')}
+}
+async function baixarPdf(){
+ const b=$('#pdfBtn');b.disabled=true;b.textContent='Gerando PDF…';
+ try{await loadScript(PDF_URL);
+  const blob=await html2pdf().set({margin:[8,8,10,8],image:{type:'jpeg',quality:.96},html2canvas:{scale:2,backgroundColor:'#ffffff',useCORS:true},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:'.avoid'}}).from($('#sheet')).outputPdf('blob');
+  await salvarArquivo(`Proposta ${S.orc.numero||''} ${S.cliente.nome||''}.pdf`,blob);
+ }catch(err){toast('Falha ao gerar PDF: '+(err.message||err.code||''))}
+ b.disabled=false;b.textContent='Baixar PDF';
+}
+
+
+/* ---------- MCPO 360: nível de acesso (Central) e pasta "Orçamento Manejo" no SharePoint ----------
+   parametros.json (tabela de preços, consultores, lojas) · clientes.json · historico_importado.json
+   orcamentos/<id>.json (um arquivo por orçamento salvo: { id, at, autor, state }) */
+const MC=(()=>{
+ const MOD='manejo',PASTA='Orçamento Manejo',SP_HOST='maqcampoirrigacao.sharepoint.com',SP_SITE='/sites/MCPOIRRIGACAO',BIB='Documentos Compartilhados',GR='https://graph.microsoft.com/v1.0';
+ const SCOPES=['Files.ReadWrite','Sites.ReadWrite.All','User.Read'];
+ const cfg={auth:{clientId:'a02d9ccd-9650-4855-99ce-3ad5ec98c381',authority:'https://login.microsoftonline.com/aa796efe-0373-4718-9911-6cbf0bfa260f',redirectUri:location.origin+location.pathname.replace(/modulos\/.*$/,'')},cache:{cacheLocation:'localStorage',storeAuthStateInCookie:false}};
+ let msalI=null,acc=null,site=null,pronto=false;
+ const shell=()=>{try{if(window.top!==window&&window.top.MCPO360)return window.top.MCPO360}catch(e){}try{if(window.parent!==window&&window.parent.MCPO360)return window.parent.MCPO360}catch(e){}return null};
+ const nivel=()=>{const s=shell();if(!s)return 'local';return s.nivel(MOD)||'bloqueado'};
+ const email=()=>{const s=shell();try{return String((s&&s.email&&s.email())||(acc&&acc.username)||'').toLowerCase()}catch(e){return ''}};
+ const nuvem=()=>!!(acc&&nivel()!=='local');
+ const podeSalvar=()=>['admin','consultor','local'].includes(nivel());
+ const podePrecos=()=>['admin','local'].includes(nivel());
+ const veTodos=()=>['admin','leitura','local'].includes(nivel());
+ const meuNome=()=>{const em=email();const c=em&&P.consultores.find(c=>(c[2]||'').toLowerCase()===em);return c?c[0]:''};
+ const ve=d=>veTodos()||(d.autor&&d.autor===email())||(!!meuNome()&&(d.state&&d.state.orc&&d.state.orc.consultor||'').trim()===meuNome());
+ const veHist=h=>veTodos()||(!!meuNome()&&(h.consultor||'').trim()===meuNome());
+ const podeAlterar=d=>['admin','local'].includes(nivel())||(nivel()==='consultor'&&(!d.autor||d.autor===email()));
+ function status(t,c){const el=document.getElementById('sync-status');if(!el)return;el.textContent=t||'';el.className='sync-status '+(c||'');el.style.display=t?'block':'none'}
+ function loginUI(){const l=document.getElementById('ms-login-label'),i=document.getElementById('ms-user-info');if(!l)return;if(acc){l.textContent='✓ '+(acc.name||acc.username);i.textContent='SharePoint › '+PASTA;i.style.display='block'}else{l.textContent=nivel()==='local'?'Modo local':'🔑 Entrar com Microsoft';i.style.display='none'}}
+ function loadMsal(){return new Promise((ok,no)=>{if(window.msal){ok();return}const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.7.1/lib/msal-browser.min.js';s.onload=ok;s.onerror=()=>no(new Error('MSAL'));document.head.appendChild(s)})}
+ async function tk(){if(!msalI||!acc)return null;try{return (await msalI.acquireTokenSilent({scopes:SCOPES,account:acc})).accessToken}catch(e){try{return (await msalI.acquireTokenPopup({scopes:SCOPES})).accessToken}catch(e2){return null}}}
+ async function g(url,opt){opt=opt||{};const t=await tk();if(!t)throw new Error('Sem login Microsoft');return fetch(url.startsWith('http')?url:GR+url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+t},opt.headers||{}),cache:'no-store'}))}
+ const encP=p=>p.split('/').map(encodeURIComponent).join('/');
+ async function u(arq){if(!site){const r=await g(`/sites/${SP_HOST}:${SP_SITE}`);if(!r.ok)throw new Error('Site do SharePoint: HTTP '+r.status);site=(await r.json()).id}return `${GR}/sites/${site}/drive/root:${encP('/'+BIB+'/'+PASTA+(arq?'/'+arq:''))}`}
+ async function ler(arq){const b=await u(arq);const m=await g(b);if(m.status===404)return {ok:true,missing:true,data:null,etag:null};if(!m.ok)return {ok:false,status:m.status};const mj=await m.json();const c=await g(b+':/content');if(!c.ok)return {ok:false,status:c.status};return {ok:true,data:await c.json(),etag:mj.eTag||null}}
+ async function gravar(arq,obj,etag){const b=await u(arq);const h={'Content-Type':'application/json'};if(etag)h['If-Match']=etag;const r=await g(b+':/content',{method:'PUT',headers:h,body:JSON.stringify(obj)});if(r.ok){const j=await r.json();return {ok:true,etag:j.eTag||null}}return {ok:false,status:r.status}}
+ /* arquivo compartilhado: relê, mescla e grava com If-Match (tenta de novo se outra pessoa gravou no meio) */
+ async function gravarMesclando(arq,mesclar){for(let n=0;n<3;n++){const a=await ler(arq);if(!a.ok)return false;const r=await gravar(arq,mesclar(a.data),a.etag);if(r.ok)return true;if(r.status!==412)return false}return false}
+ async function seguro(f,rot){if(!nuvem())return false;try{status('⏳ gravando…','saving');const ok=await f();status(ok?'✓ SharePoint':'⚠ '+rot+' não gravado',ok?'ok':'warn');return ok}catch(e){status('⚠ '+rot+' não gravado','warn');return false}}
+ let subOk=false;
+ async function garantirSub(){if(subOk)return;const b=await u('orcamentos');const r=await g(b);if(r.ok){subOk=true;return}
+  const c=await g((await u(''))+':/children',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'orcamentos',folder:{},'@microsoft.graph.conflictBehavior':'fail'})});if(c.ok||c.status===409)subOk=true}
+ const gravarOrc=d=>seguro(async()=>{await garantirSub();return (await gravar('orcamentos/'+d.id+'.json',d)).ok},'orçamento');
+ const excluirOrc=d=>seguro(async()=>{const r=await g((await u('orcamentos/'+d.id+'.json')),{method:'DELETE'});return r.ok||r.status===404},'exclusão');
+ const gravarParams=()=>podePrecos()?seguro(()=>gravarMesclando('parametros.json',()=>Object.assign({},P,{atualizadoPor:email(),atualizadoEm:new Date().toISOString()})),'tabela de preços'):Promise.resolve(false);
+ const gravarClientes=()=>seguro(()=>gravarMesclando('clientes.json',d=>{const mp=new Map(((d&&d.clientes)||[]).map(c=>[String(c.nome).toLowerCase(),c]));clientes.forEach(c=>mp.set(String(c.nome).toLowerCase(),c));clientes=[...mp.values()];ls.set('clientes',clientes);return {clientes}}),'clientes');
+ const gravarHist=()=>seguro(()=>gravarMesclando('historico_importado.json',d=>{const mp=new Map(((d&&d.historico)||[]).map(h=>[h.numero,h]));hist.forEach(h=>mp.set(h.numero,h));hist=[...mp.values()];ls.set('historico',hist);return {historico:hist}}),'histórico');
+ async function listarOrc(){const b=await u('orcamentos');const out=[];let url=b+':/children?$top=200&select=name,id,@microsoft.graph.downloadUrl';
+  while(url){const r=await g(url);if(r.status===404)return out;if(!r.ok)throw new Error('orcamentos: HTTP '+r.status);const j=await r.json();
+   const it=(j.value||[]).filter(x=>/\.json$/i.test(x.name)&&x['@microsoft.graph.downloadUrl']);
+   for(let i=0;i<it.length;i+=6){const p=await Promise.all(it.slice(i,i+6).map(x=>fetch(x['@microsoft.graph.downloadUrl'],{cache:'no-store'}).then(r=>r.json()).catch(()=>null)));out.push(...p.filter(x=>x&&x.id&&x.state))}
+   url=j['@odata.nextLink']||null}
+  return out}
+ async function carregar(){
+  if(!nuvem())return;status('⏳ lendo SharePoint…','saving');
+  try{
+   const pa=await ler('parametros.json');if(!pa.ok)throw new Error('parametros.json');
+   if(pa.data){const x=pa.data;delete x.atualizadoPor;delete x.atualizadoEm;P=Object.assign(structuredClone(DEFP),x);ls.set('params',P)}else if(podePrecos())await gravar('parametros.json',P);
+   const cl=await ler('clientes.json');if(cl.ok&&cl.data&&Array.isArray(cl.data.clientes)){clientes=cl.data.clientes;ls.set('clientes',clientes)}
+   const hi=await ler('historico_importado.json');if(hi.ok&&hi.data&&Array.isArray(hi.data.historico)){hist=hi.data.historico;ls.set('historico',hist)}
+   const rem=await listarOrc(),ids=new Set(rem.map(d=>d.id));
+   /* primeira vez: orçamentos que só estavam neste navegador sobem para a pasta */
+   let mig=0;if(podeSalvar()&&!ls.get('migrado:'+email(),false)){if(drafts.some(d=>!ids.has(d.id)))await garantirSub();for(const d of drafts)if(!ids.has(d.id)){d.autor=d.autor||email();const r=await gravar('orcamentos/'+d.id+'.json',d);if(r.ok){rem.push(d);mig++}}ls.set('migrado:'+email(),true)}
+   drafts=rem.sort((a,b)=>(b.at||0)-(a.at||0));ls.set('drafts',drafts);
+   if(S.demo&&nivel()==='consultor'&&meuNome()){consultorPadrao();gerarNum()}
+   fillSelects();fillInputs();update(true);status('✓ SharePoint','ok');if(mig)toast(`${mig} orçamento(s) deste navegador enviados para a pasta Orçamento Manejo`);
+  }catch(e){status('⚠ sem leitura do SharePoint','warn');toast('Não foi possível ler a pasta Orçamento Manejo — usando os dados deste navegador.')}
+ }
+ function aplicarNivel(){const n=nivel();document.getElementById('mcpoBloq').hidden=n!=='bloqueado';
+  document.body.classList.toggle('so-leitura',!podeSalvar());document.body.classList.toggle('sem-precos',!podePrecos());
+  const R={admin:'Admin',consultor:'Consultor',leitura:'Leitura'};const t=document.getElementById('nivelTxt');if(t)t.textContent=R[n]?` · seu nível: ${R[n]}`+(n==='consultor'?' (vê só os próprios orçamentos)':''):''}
+ function consultorPadrao(){const n=meuNome();if(n&&nivel()==='consultor')S.orc.consultor=n}
+ function quemAcessa(){const s=shell();try{return (s&&s.quemAcessaHtml&&s.quemAcessaHtml(MOD))||''}catch(e){return ''}}
+ async function iniciar(){
+  aplicarNivel();loginUI();
+  if(nivel()==='local'||nivel()==='bloqueado')return;
+  try{await loadMsal();msalI=new window.msal.PublicClientApplication(cfg);await msalI.initialize();const a=msalI.getAllAccounts();const em=email();acc=a.find(x=>(x.username||'').toLowerCase()===em)||a[0]||null;pronto=true}catch(e){status('⚠ login indisponível','warn')}
+  loginUI();
+  if(acc)await carregar();
+  document.getElementById('btn-ms-login').onclick=async()=>{if(acc||!msalI)return;try{acc=(await msalI.loginPopup({scopes:SCOPES})).account;loginUI();await carregar()}catch(e){}};
+ }
+ return {nivel,email,nuvem,podeSalvar,podePrecos,podeAlterar,ve,veHist,gravarOrc,excluirOrc,gravarParams,gravarClientes,gravarHist,consultorPadrao,quemAcessa,iniciar,aplicarNivel};
+})();
+
+/* ---------- início ---------- */
+if(!S.orc.numero)gerarNum();
+fillSelects();fillInputs();update(true);
+if(window.innerWidth>1100)$('#intCard').open=true;
+MC.iniciar();
+}
+</script>
+</body>
+</html>

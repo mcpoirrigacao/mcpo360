@@ -12,7 +12,7 @@ Endereço: https://mcpoirrigacao.github.io/mcpo360/
 | `redirect.html` | Não usado (o login volta para `/mcpo360/`) |
 | `modulos/<id>/index.html` | Cada app antigo, adaptado para rodar dentro do MCPO 360 |
 
-Módulos: `painel`, `assistencia`, `pecas`, `compras`, `orcamento`, `obras`, `entregas`, `crmsam`, `crmcomercial`, `followup`, `treinamentos`.
+Módulos: `painel`, `assistencia`, `pecas`, `compras`, `orcamento`, `obras`, `entregas`, `manejo`, `crmsam`, `crmcomercial`, `followup`, `treinamentos`.
 
 ## Acessos
 
@@ -48,3 +48,12 @@ No registro **MCPO API Github** › Autenticação › Aplicativo de página ún
 - Etapas: Pendente ET → Em andamento → Enviar à fábrica → Aguardando fábrica → Aguardando pagamento → Paga; divergência é uma marca na entrega.
 - Entrega parcial: ao concluir em campo escolhe-se Total, Parcial ou Nada entregue. Parcial e nada entregue exigem o termo de impossibilidade (anexo) + motivo e previsão de retorno. Parcial = entrega incompleta (o que ficou pendente: teste, rodar a seco, energia…; lista em Parâmetros), independente da quantidade de pivôs: a parcial segue para a fábrica com os mesmos equipamentos e um lote de retorno (`retornoDe`, mesmos equipamentos, não soma pivôs de novo) conclui o que falta. A fábrica pode não pagar a parcial (`semPagamento`): ela é quitada junto com o pagamento do retorno.
 - Grupos: cliente → obra → lotes. Cada entrega técnica é um lote da obra (`obraId`); sem obra, o grupo é cliente + fazenda ou um grupo escolhido (`grupoId`). Total de pivôs = campo "Pivôs" da obra (Obras; sugerido pela tarefa ELET-000 "Ligação painel e parametrização (por pivô)"), ajustável por grupo em `grupos/<chave>.totalPivos`.
+
+## Manejo (`manejo`)
+
+- Orçamentos de serviços de irrigação (gestão, avaliação de pivôs, só plataforma, consumo energético) com proposta em PDF.
+- Pasta no SharePoint: `Documentos Compartilhados › Orçamento Manejo` (criada pela sincronização da Central, se não existir).
+  - `parametros.json`: tabela de preços, consultores (`Nome;Código;e-mail`) e lojas — só o Admin grava.
+  - `clientes.json` e `historico_importado.json`: clientes e orçamentos importados da planilha Plan_Orçamento_Manejo.
+  - `orcamentos/<id>.json`: um arquivo por orçamento salvo (`{ id, at, autor, state }`).
+- Níveis: Admin (tudo + tabela de preços), Consultor (faz orçamentos; no histórico vê só os que salvou ou em que é o consultor pelo e-mail da tabela), Leitura (consulta tudo, não grava). Funções do Azure: `Manejo.Admin`, `Manejo.Consultor`, `Manejo.Leitura`.
