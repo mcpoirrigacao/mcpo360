@@ -1006,33 +1006,56 @@ async function exportarPorObraExcel(baseLancamentos){
 /* Margem global (ponderada por valor), só das obras com margem orçada:
    Orçada    = Σ margem orçada R$ ÷ Σ valor da proposta
    Executada = Σ margem executada R$ (negociado − imposto − custo real) ÷ Σ negociado
-   Grupos: Em andamento (inclui atrasada) + Pausada  ×  Concluída. Pendentes ficam de fora. */
+   Grupos: Em andamento (inclui atrasada) + Pausada  ×  Concluída. Pendentes ficam de fora.
+   Cada grupo lista as obras com caixa de seleção; as desmarcadas saem da conta (fica salvo neste navegador). */
+const MM_KEY='obras_margem_excluidas';
+let mmExcluidas=(()=>{try{return new Set(JSON.parse(localStorage.getItem(MM_KEY)||'[]'));}catch(e){return new Set();}})();
+const mmAbertos=new Set();
+function mmSalvar(){try{localStorage.setItem(MM_KEY,JSON.stringify([...mmExcluidas]));}catch(e){}}
 function renderCardMargemMedia(baseLancamentos){
   const card=document.getElementById('card-margem-media');if(!card)return;
-  const novoG=t=>({t,qtd:0,orcM:0,orcV:0,exeM:0,exeV:0});
-  const grupos={and:novoG('Em andamento + Pausada'),con:novoG('Concluídas')};
+  if(baseLancamentos)card._base=baseLancamentos;
+  const base=card._base||[];
+  const novoG=(k,t)=>({k,t,L:[]});
+  const grupos={and:novoG('and','Em andamento + Pausada'),con:novoG('con','Concluídas')};
   obrasFiltradasPeloPainel().forEach(o=>{
     const mo=o.margemOrcada;if(!mo||mo.margemPct==null)return;
     const st=statusEfetivo(o);
     const g=st==='Concluída'?grupos.con:(st==='Pendente'?null:grupos.and);
     if(!g)return;
     const vp=n(mo.valorProposta);
-    g.qtd++;
-    if(vp>0){g.orcV+=vp;g.orcM+=mo.margemValor!=null?n(mo.margemValor):vp*n(mo.margemPct)/100;}
-    const mx=margemExecutadaObra(o,baseLancamentos.filter(l=>l.obraId===o.id));
-    if(mx&&mx.negociado>0){g.exeV+=mx.negociado;g.exeM+=mx.margemValor;}
+    const mx=margemExecutadaObra(o,base.filter(l=>l.obraId===o.id));
+    const c=clientePorId(o.clienteId);
+    g.L.push({id:o.id,nome:(c?c.nome:'?')+' — '+o.nome,st,
+      orcV:vp>0?vp:0,orcM:vp>0?(mo.margemValor!=null?n(mo.margemValor):vp*n(mo.margemPct)/100):0,orcP:n(mo.margemPct),
+      exeV:mx&&mx.negociado>0?mx.negociado:0,exeM:mx&&mx.negociado>0?mx.margemValor:0,exeP:mx?mx.margemPct:null});
   });
+  const pp=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
+  const sub=(m,v)=>v>0?`<div style="font-size:.66rem;color:var(--texto-suave);">${brl(m)} de ${brl(v)}</div>`:'';
   const bloco=g=>{
-    const mo=g.orcV>0?g.orcM/g.orcV*100:null,me=g.exeV>0?g.exeM/g.exeV*100:null;
+    const sel=g.L.filter(x=>!mmExcluidas.has(x.id));
+    const t=sel.reduce((a,x)=>{a.orcM+=x.orcM;a.orcV+=x.orcV;a.exeM+=x.exeM;a.exeV+=x.exeV;return a;},{orcM:0,orcV:0,exeM:0,exeV:0});
+    const mo=t.orcV>0?t.orcM/t.orcV*100:null,me=t.exeV>0?t.exeM/t.exeV*100:null;
     const dif=(mo!=null&&me!=null)?me-mo:null;
-    const difTxt=dif==null?'—':(dif>0?'+':'')+dif.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
-    const sub=(m,v)=>v>0?`<div class="nota" style="font-size:.66rem;color:var(--texto-suave);">${brl(m)} de ${brl(v)}</div>`:'';
-    return `<div class="mm-bloco"><div class="mm-tit"><span>${g.t}</span><span class="reg R1">${int(g.qtd)} obra(s)</span></div>
-      <div class="mm-vals"><div><div class="l">Margem orçada</div><div class="v" style="${corMargem(mo)}">${fmtPctMargem(mo)}</div>${sub(g.orcM,g.orcV)}</div>
-      <div><div class="l">Margem executada</div><div class="v" style="${corMargem(me)}">${fmtPctMargem(me)}</div>${sub(g.exeM,g.exeV)}</div>
-      <div><div class="l">Diferença</div><div class="v" style="${dif==null?'':(dif<0?'color:var(--erro);':'color:var(--azul-claro);')}">${difTxt}</div>${g.exeV>0?`<div class="nota" style="font-size:.66rem;color:var(--texto-suave);">${brl(g.exeM-g.orcM)}</div>`:''}</div></div></div>`;
+    const lista=g.L.slice().sort((a,b)=>b.exeV-a.exeV).map(x=>`<label style="display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--borda);font-size:.76rem;cursor:pointer;${mmExcluidas.has(x.id)?'opacity:.5;':''}">
+        <input type="checkbox" data-mm-obra="${escapeHtml(x.id)}" ${mmExcluidas.has(x.id)?'':'checked'}>
+        <span>${escapeHtml(x.nome)} <span style="color:var(--texto-suave);">· ${escapeHtml(x.st)} · ${brl(x.exeV||x.orcV)}</span></span>
+        <span style="font-family:var(--fonte-dado);${corMargem(x.orcP)}" title="Margem orçada">${fmtPctMargem(x.orcP)}</span>
+        <span style="font-family:var(--fonte-dado);${corMargem(x.exeP)}" title="Margem executada">${fmtPctMargem(x.exeP)}</span></label>`).join('');
+    return `<div class="mm-bloco"><div class="mm-tit"><span>${g.t}</span><span class="reg R1">${int(sel.length)}${sel.length!==g.L.length?' de '+int(g.L.length):''} obra(s)</span></div>
+      <div class="mm-vals"><div><div class="l">Margem orçada</div><div class="v" style="${corMargem(mo)}">${fmtPctMargem(mo)}</div>${sub(t.orcM,t.orcV)}</div>
+      <div><div class="l">Margem executada</div><div class="v" style="${corMargem(me)}">${fmtPctMargem(me)}</div>${sub(t.exeM,t.exeV)}</div>
+      <div><div class="l">Diferença</div><div class="v" style="${dif==null?'':(dif<0?'color:var(--erro);':'color:var(--azul-claro);')}">${pp(dif)}</div>${t.exeV>0?`<div style="font-size:.66rem;color:var(--texto-suave);">${brl(t.exeM-t.orcM)}</div>`:''}</div></div>
+      ${g.L.length?`<details data-mm-det="${g.k}" ${mmAbertos.has(g.k)?'open':''} style="margin-top:8px;"><summary style="cursor:pointer;font-size:.74rem;color:var(--azul-claro);font-weight:700;">Escolher obras (${int(sel.length)}/${int(g.L.length)})</summary>
+        <div style="display:flex;gap:6px;margin:6px 0;"><button type="button" class="btn ghost small" data-mm-todas="${g.k}">Marcar todas</button><button type="button" class="btn ghost small" data-mm-nenhuma="${g.k}">Desmarcar todas</button><span style="margin-left:auto;font-size:.66rem;color:var(--texto-suave);align-self:center;">orçada · executada</span></div>
+        ${lista}</details>`:''}</div>`;
   };
   card.innerHTML=`<h3>Margem global <span class="h3-side">orçada × executada · ponderada pelo valor (Σ margem R$ ÷ Σ valor) · obras com margem orçada</span></h3><div class="mm-grid">${bloco(grupos.and)}${bloco(grupos.con)}</div>`;
+  card.querySelectorAll('[data-mm-obra]').forEach(el=>el.addEventListener('change',()=>{const id=el.dataset.mmObra;if(el.checked)mmExcluidas.delete(id);else mmExcluidas.add(id);mmSalvar();renderCardMargemMedia();}));
+  card.querySelectorAll('[data-mm-det]').forEach(el=>el.addEventListener('toggle',()=>{if(el.open)mmAbertos.add(el.dataset.mmDet);else mmAbertos.delete(el.dataset.mmDet);}));
+  const marcar=(k,excluir)=>{grupos[k].L.forEach(x=>{if(excluir)mmExcluidas.add(x.id);else mmExcluidas.delete(x.id);});mmSalvar();renderCardMargemMedia();};
+  card.querySelectorAll('[data-mm-todas]').forEach(el=>el.addEventListener('click',()=>marcar(el.dataset.mmTodas,false)));
+  card.querySelectorAll('[data-mm-nenhuma]').forEach(el=>el.addEventListener('click',()=>marcar(el.dataset.mmNenhuma,true)));
 }
 function renderPainel(){
   renderFiltrosTopo('painel');
