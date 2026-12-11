@@ -113,6 +113,13 @@ function loadSheetJs(){return new Promise((res,rej)=>{if(window.XLSX){res();retu
   .total-box.accent .label{color:#f6dcc9;}
   .total-box .sub{font-size:.64rem;color:#a9cfb2;margin-top:4px;font-family:var(--fonte-corpo);}
   .total-box.accent .sub{color:#f6dcc9;}
+  .mm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+  @media (max-width:700px){ .mm-grid{grid-template-columns:1fr;} }
+  .mm-bloco{border:1px solid var(--borda);border-radius:6px;padding:10px 12px;background:#fffdf9;}
+  .mm-tit{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--texto-suave);display:flex;justify-content:space-between;gap:8px;}
+  .mm-vals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px;}
+  .mm-vals .l{font-size:.64rem;text-transform:uppercase;letter-spacing:.4px;color:var(--texto-suave);}
+  .mm-vals .v{font-family:var(--fonte-dado);font-size:1.1rem;font-weight:700;margin-top:2px;}
   .bar{height:7px;background:var(--areia-escura);border-radius:4px;overflow:hidden;margin-top:7px;}
   .bar > span{display:block;height:100%;background:var(--azul-claro);border-radius:4px;}
   table.dt{width:100%;border-collapse:collapse;font-size:.82rem;}
@@ -206,6 +213,7 @@ function loadSheetJs(){return new Promise((res,rej)=>{if(window.XLSX){res();retu
     <p class="pane-desc">Visão financeira — custo, negociado, recebido e resultado, a partir dos Lançamentos.</p>
     <div class="filtros-topo" id="filtros-topo-painel"></div>
     <div class="totals-strip" id="strip-painel"></div>
+    <div class="card" id="card-margem-media" style="margin-bottom:16px;"></div>
     <div class="grid" style="grid-template-columns:1fr;">
       <div class="card chart-card"><h3>Resumo Obra <span class="h3-side">principais clientes × tipo</span></h3><div class="chart-wrap" id="wrap-resumo-obra"><canvas id="chart-resumo-obra"></canvas></div></div>
       <div class="card chart-card"><h3>Balanço Financeiro <span class="h3-side">por tipo</span></h3><div class="chart-wrap" id="wrap-balanco"><canvas id="chart-balanco"></canvas></div></div>
@@ -995,6 +1003,31 @@ async function exportarPorObraExcel(baseLancamentos){
 }
 
 /* ============================ PAINEL / REGIONAL ============================ */
+/* Média simples (em %) da margem líquida orçada e da executada, só das obras com margem orçada.
+   Grupos: Em andamento (inclui atrasada) + Pausada  ×  Concluída. Pendentes ficam de fora. */
+function renderCardMargemMedia(baseLancamentos){
+  const card=document.getElementById('card-margem-media');if(!card)return;
+  const grupos={and:{t:'Em andamento + Pausada',L:[]},con:{t:'Concluídas',L:[]}};
+  obrasFiltradasPeloPainel().forEach(o=>{
+    if(!o.margemOrcada||o.margemOrcada.margemPct==null)return;
+    const st=statusEfetivo(o);
+    const g=st==='Concluída'?grupos.con:(st==='Pendente'?null:grupos.and);
+    if(!g)return;
+    const mx=margemExecutadaObra(o,baseLancamentos.filter(l=>l.obraId===o.id));
+    g.L.push({orc:n(o.margemOrcada.margemPct),exe:mx&&mx.margemPct!=null?mx.margemPct:null});
+  });
+  const media=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+  const bloco=g=>{
+    const mo=media(g.L.map(x=>x.orc)),ex=g.L.filter(x=>x.exe!=null),me=media(ex.map(x=>x.exe));
+    const dif=(mo!=null&&me!=null)?me-mo:null;
+    const difTxt=dif==null?'—':(dif>0?'+':'')+dif.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
+    return `<div class="mm-bloco"><div class="mm-tit"><span>${g.t}</span><span class="reg R1">${int(g.L.length)} obra(s)</span></div>
+      <div class="mm-vals"><div><div class="l">Margem orçada</div><div class="v" style="${corMargem(mo)}">${fmtPctMargem(mo)}</div></div>
+      <div><div class="l">Margem executada</div><div class="v" style="${corMargem(me)}">${fmtPctMargem(me)}</div></div>
+      <div><div class="l">Diferença</div><div class="v" style="${dif==null?'':(dif<0?'color:var(--erro);':'color:var(--azul-claro);')}">${difTxt}</div></div></div></div>`;
+  };
+  card.innerHTML=`<h3>Margem média <span class="h3-side">orçada × executada · média simples das obras com margem orçada</span></h3><div class="mm-grid">${bloco(grupos.and)}${bloco(grupos.con)}</div>`;
+}
 function renderPainel(){
   renderFiltrosTopo('painel');
   const base=lancamentosFiltradosGlobal();
@@ -1007,6 +1040,7 @@ function renderPainel(){
     tbox('Recebido',brl(recebido)),
     tbox(resultado<0?'Resultado ⚠':'Resultado',brl(resultado),'Negociado − Custo',{accent:true}),
   ].join('');
+  renderCardMargemMedia(base);
   renderGraficoResumoObra(base);
   renderGraficoBalanco(base);
   renderGraficoCustoCategoria(base);
