@@ -793,7 +793,7 @@ function indexarPecas(data){
   }
 }
 function indexarAssist(data){
-  ext.assist=data; ext.assistFlow={}; ext.assistSnap={}; ext.assistOS=[];
+  ext.assist=data; ext.assistFlow={}; ext.assistSnap={}; ext.assistOS=[]; ext.assistById={};
   const cfg=data.config||{}; const fech=cfg.statusFechados||['Fechada'];
   const sit=cfg.situacoes||{faturado:'Faturado',pendente:'Pendente',naoAplica:'Não se aplica'};
   const chave=(cfg.chaveBaixaInterna||'').trim().toUpperCase();
@@ -801,19 +801,21 @@ function indexarAssist(data){
   ext.assistBases=(cfg.bases||[]).slice();
   const hoje=new Date(); const h0=new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());
   const flow=(s,lid)=>((ext.assistFlow[s]=ext.assistFlow[s]||{})[lid]=ext.assistFlow[s][lid]||{a_abertas:0,a_fatqtd:0,a_fatvalor:0});
-  Object.values(data.registros||{}).forEach(r=>{
+  Object.entries(data.registros||{}).forEach(([rid,r])=>{
+    if(!r||r._del) return;
     const base=(r.base||'').trim()||'SEM BASE'; const lid=linhaId(fake,base);
     if(!ext.assistBases.some(x=>linhaId(fake,x)===lid)) ext.assistBases.push(base);
     const ab=(r.dataAbertura||'').trim(), fat=(r.dataFaturamento||'').trim();
     if(/^\d{4}-\d{2}-\d{2}$/.test(ab)) flow(segunda(ab),lid).a_abertas++;
-    const sn=(ext.assistSnap[lid]=ext.assistSnap[lid]||{a_pausadas:0,a_emaberto:0,a_pendqtd:0,a_pend:0,a_maisantiga:0,_soma:0,_n:0,a_media:0});
+    const sn=(ext.assistSnap[lid]=ext.assistSnap[lid]||{a_pausadas:0,a_emaberto:0,a_pendqtd:0,a_pend:0,a_maisantiga:0,_soma:0,_n:0,a_media:0,_pendIds:[]});
     const aberta=!fech.includes(r.status); const pausada=/pausad/i.test(r.status||'');
     if(aberta){ if(pausada) sn.a_pausadas++; else sn.a_emaberto++; sn._n++; if(/^\d{4}-\d{2}-\d{2}$/.test(ab)){ const dias=Math.max(0,Math.round((h0-D(ab))/86400000)); sn._soma+=dias; sn.a_maisantiga=Math.max(sn.a_maisantiga,dias); } }
     const fp=(r.formaPagamento||'').toUpperCase();
     const situ=(chave&&fp.includes(chave))?sit.naoAplica:((r.nfse||'').trim()&&fat)?sit.faturado:aberta?'Em Andamento':sit.pendente;
-    if(situ===sit.pendente){ sn.a_pend+=n(r.valor); sn.a_pendqtd++; }
+    if(situ===sit.pendente){ sn.a_pend+=n(r.valor); sn.a_pendqtd++; sn._pendIds.push([rid,n(r.valor)]); }
     const ehFat=situ===sit.faturado&&/^\d{4}-\d{2}-\d{2}$/.test(fat);
     if(ehFat){ const f=flow(segunda(fat),lid); f.a_fatqtd++; f.a_fatvalor+=n(r.valor); }
+    ext.assistById[rid]={fat:ehFat?fat:'',valor:n(r.valor),naoAplica:situ===sit.naoAplica};
     ext.assistOS.push({regiao:(r.regiao||'').trim()||'(sem regional)',ab:/^\d{4}-\d{2}-\d{2}$/.test(ab)?ab:'',fat:ehFat?fat:'',valor:n(r.valor),aberta,pausada:aberta&&pausada,pend:situ===sit.pendente});
   });
   Object.values(ext.assistSnap).forEach(sn=>{ sn.a_media=sn._n?Math.round(sn._soma/sn._n*10)/10:0; });
@@ -916,7 +918,21 @@ function gravarSnapshots(){
       const k=rkey(s,eq.id,l.id,''); const sn=ext.assistSnap[l.id]; if(!sn&&!state.registros[k]) return;
       const r=state.registros[k]||{s,e:eq.id,l:l.id,g:'',v:{}}; let m=false;
       cs.forEach(c=>{ const v=sn?sn[c.auto]:0; if(r.v[c.id]!==v){ r.v[c.id]=v; m=true; } });
+      const ids=sn?sn._pendIds:[]; if(JSON.stringify(r.osPend||[])!==JSON.stringify(ids)){ r.osPend=ids.map(x=>x.slice()); m=true; }   /* quais OS estavam pendentes */
       if(m){ state.registros[k]=r; r.auto=true; marcarReg(k); mudou=true; }
+    });
+    /* semanas passadas: OS que estava pendente no retrato e depois recebeu data de faturamento DENTRO daquela semana
+       (lançada com atraso) sai do "pendente de faturar" — senão aparece em dobro (faturado + pendente) */
+    const cP=eq.campos.find(c=>c.auto==='a_pend'), cQ=eq.campos.find(c=>c.auto==='a_pendqtd');
+    Object.entries(state.registros).forEach(([k,r])=>{
+      if(!r||r.e!==eq.id||!(r.s<s)||!Array.isArray(r.osPend)||!r.osPend.length) return;
+      const fim=isoStr(addDays(D(r.s),6));
+      const resta=r.osPend.filter(([id])=>{ const o=ext.assistById[id]; return !(o&&((o.fat&&o.fat<=fim)||o.naoAplica)); });
+      if(resta.length===r.osPend.length) return;
+      r.osPend=resta;
+      if(cP) r.v[cP.id]=Math.round(resta.reduce((t,[id,v])=>t+v,0)*100)/100;
+      if(cQ) r.v[cQ.id]=resta.length;
+      marcarReg(k); mudou=true;
     });
   });
   if(mudou) save();
