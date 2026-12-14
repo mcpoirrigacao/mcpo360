@@ -324,7 +324,13 @@ body:not(.pode-editar) .so-editor{display:none !important;}
 .pbar i{display:block;height:100%;}.pbar .pg{background:var(--ok);}.pbar .an{background:var(--amarelo);}
 tr.grp td{background:#f5f1e8;font-size:.8rem;}tr.grp a{color:var(--azul);text-decoration:none;margin-left:6px;}
 tr.grp .pbar{max-width:320px;margin-top:5px;}
-.kpi.k-retorno{border-top-color:var(--ferrugem);}.kpi.k-retorno .v{color:var(--ferrugem);}
+.kpi.k-retorno{border-top-color:var(--ferrugem);}
+.kq{margin-top:3px;font-size:.7rem;line-height:1.5;}
+.kq-l{display:flex;justify-content:space-between;gap:6px;padding:0 4px;margin:0 -4px;border-radius:3px;color:var(--texto);}
+.kq-l:hover{background:#f7e1df;}
+.kq-l.on{background:#f7e1df;font-weight:700;}
+.kq-l b{color:var(--vermelho);}
+.kpi.k-atencao .kq-l b{color:#8a6a07;}.kpi.k-atencao .kq-l:hover,.kpi.k-atencao .kq-l.on{background:#fbf2d3;}.kpi.k-retorno .v{color:var(--ferrugem);}
 .bdg.retorno{background:#f3e6de;color:var(--ferrugem);}.bdg.parcial{background:#fbf2d3;color:#8a6a07;}.bdg.aguardaret{background:#e8eef5;color:#2d4f73;}
 .lt.st-aguardaret{border-left-color:#2d4f73;background:#f1f5fa;}
 .tipo-conc{display:flex;gap:8px;flex-wrap:wrap;}
@@ -601,7 +607,7 @@ function prazo(e){
   if(et==='pagamento'&&e.semPagamento)return {st:'aguardaret',dias:difDias(e.semPagamento.em,hojeISO()),lim:null,ref:e.semPagamento.em,et};
   if(!ref)return {st:'semprev',dias:null,lim:null,ref:null,et};
   const dias=difDias(ref,hojeISO());
-  if(et==='pendente'&&e.previsaoRetorno){const lr=Math.max(0,nNum(state.config.prazos.retorno));if(dias<0)return {st:'agendada',dias,lim:lr,ref,et};return {st:dias>lr?'atrasada':(dias>=lr*(nNum(state.config.atencaoPct)||75)/100?'atencao':'noprazo'),dias,lim:lr,ref,et};}
+  if(et==='pendente'&&e.previsaoRetorno){const lr=Math.max(0,nNum(state.config.prazos.retorno));if(dias<0)return {st:'agendada',dias,lim:lr,ref,et,retorno:true};return {st:dias>lr?'atrasada':(dias>=lr*(nNum(state.config.atencaoPct)||75)/100?'atencao':'noprazo'),dias,lim:lr,ref,et,retorno:true};}
   const lim=nNum(state.config.prazos[et])||0;
   if(dias<0)return {st:'agendada',dias,lim,ref,et};
   let st='noprazo';
@@ -750,7 +756,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>irAba(b.datas
 
 /* ---------------- filtros do quadro ---------------- */
 let VISAO=(()=>{try{const v=localStorage.getItem(STORE_KEY+'-vis2');return ['raias','quadro','lista'].includes(v)?v:'raias';}catch(e){return 'raias';}})();
-let FILTRO_ETAPA='',FILTRO_KPI='';const COL_ABERTA={};
+let FILTRO_ETAPA='',FILTRO_KPI='',FILTRO_KPI_ET='';const COL_ABERTA={};
 function todasComVirtuais(){return [...live('entregas'),...pendenciasObras()];}
 function normOrcId(v){return String(v||'').toUpperCase().replace(/^ID\s*-?\s*/,'').replace(/[^0-9A-Z]/g,'');}
 function orcIdDe(e){const o=e&&e.obraId?obraPorId(e.obraId):null;return normOrcId((e&&e.orcamentoId)||(o&&o.orcamentoId)||'');}
@@ -763,6 +769,7 @@ function filtradasQuadro(){
     if(p==='div'&&!divAtiva(e))return false;
     if(p&&p!=='div'&&prazo(e).st!==p)return false;
     if(FILTRO_KPI){const pr=prazo(e);
+      if(FILTRO_KPI_ET&&rotEtapaPrazo(pr)!==FILTRO_KPI_ET)return false;
       if(FILTRO_KPI==='aberto'&&!ABERTAS.includes(pr.et))return false;
       if(['atrasada','atencao','semprev'].includes(FILTRO_KPI)&&pr.st!==FILTRO_KPI)return false;
       if(FILTRO_KPI==='noprazo'&&pr.st!=='noprazo'&&pr.st!=='agendada')return false;
@@ -777,7 +784,16 @@ $('q-concluidos').addEventListener('change',()=>{$('q-conc-wrap').classList.togg
 document.querySelectorAll('#vis-switch button').forEach(b=>b.onclick=()=>{VISAO=b.dataset.v;try{localStorage.setItem(STORE_KEY+'-vis2',VISAO);}catch(e){}renderQuadro();});
 
 function ordenarPorParada(a,b){const pa=prazo(a),pb=prazo(b);const ra=pa.lim?(pa.dias||0)/pa.lim:(pa.dias||0)/30,rb=pb.lim?(pb.dias||0)/pb.lim:(pb.dias||0)/30;return (divAtiva(b)-divAtiva(a))||(rb-ra)||String(a.cliente).localeCompare(String(b.cliente),'pt-BR');}
-function bdgPrazo(pr){if(pr.st==='agendada')return `<span class="bdg noprazo">Agendada ${fmtDc(pr.ref)}</span>`;return `<span class="bdg ${pr.st}">${PRAZO_INFO[pr.st]}</span>`;}
+/* nome da etapa em que o prazo está correndo (retorno agendado conta como etapa própria) */
+function rotEtapaPrazo(pr){return pr.retorno?'Retorno à obra':(ETAPA[pr.et]?ETAPA[pr.et].nome:pr.et);}
+function bdgPrazo(pr){
+  if(pr.st==='agendada')return `<span class="bdg noprazo">Agendada ${fmtDc(pr.ref)}</span>`;
+  if((pr.st==='atrasada'||pr.st==='atencao')&&pr.dias!=null&&pr.lim){
+    const et=rotEtapaPrazo(pr),txt=pr.st==='atrasada'?`${pr.dias-pr.lim} d além do prazo`:`faltam ${Math.max(0,pr.lim-pr.dias)} d`;
+    return `<span class="bdg ${pr.st}" title="${esc(et)}: contando desde ${fmtD(pr.ref)} · prazo ${pr.lim} d · parada há ${pr.dias} d">${PRAZO_INFO[pr.st]} · ${esc(et)} · ${txt}</span>`;
+  }
+  return `<span class="bdg ${pr.st}">${PRAZO_INFO[pr.st]}</span>`;
+}
 function bdgEtapa(et){return `<span class="bdg etapa">${esc(ETAPA[et].nome)}</span>`;}
 function trilha(et,div){const i=ETAPA[et].i;return `<div class="trilha">${ETAPAS.map((x,k)=>`<i class="${k<i||et==='paga'?'f':k===i?(div?'a':'a'):''}"></i>`).join('')}</div>`;}
 function textoDias(pr){
@@ -818,11 +834,15 @@ function renderKpis(){
   const div=ab.filter(x=>divAtiva(x.e)).length;
   const ret=ab.filter(x=>retornoAberto(x.e)).length;
   const K=[['aberto','Em aberto',ab.length,'ainda não pagas'],['atrasada','Atrasadas',c('atrasada'),'passaram do prazo'],['atencao','Atenção',c('atencao'),'perto do prazo'],['noprazo','No prazo',c('noprazo')+c('agendada'),'andando bem'],['div','Divergência',div,'precisam de correção'],['retorno','Retornos',ret,'voltar à obra'],['paga','Pagas no mês',pagasMes,MESES[new Date().getMonth()]+'/'+new Date().getFullYear()]];
-  $('kpis').innerHTML=K.map(k=>`<button type="button" class="kpi k-${k[0]}${FILTRO_KPI===k[0]?' on':''}" data-kpi="${k[0]}"><div class="l">${k[1]}</div><div class="v">${k[2]}</div><div class="s">${k[3]}</div></button>`).join('');
-  $('kpis').querySelectorAll('[data-kpi]').forEach(b=>b.onclick=()=>{FILTRO_KPI=FILTRO_KPI===b.dataset.kpi?'':b.dataset.kpi;renderQuadro();});
+  /* Atrasadas / Atenção: quebra por etapa (clicar na etapa filtra só ela) */
+  const porEtapa=st=>{const m=new Map();ab.filter(x=>x.p.st===st).forEach(x=>{const k=rotEtapaPrazo(x.p);m.set(k,(m.get(k)||0)+1);});return [...m.entries()].sort((a,b)=>b[1]-a[1]);};
+  const quebra=st=>{const L=porEtapa(st);if(!L.length)return '';return `<div class="kq">${L.map(([et,q])=>`<span class="kq-l${FILTRO_KPI===st&&FILTRO_KPI_ET===et?' on':''}" data-kst="${st}" data-ket="${esc(et)}"><span>${esc(et)}</span><b>${q}</b></span>`).join('')}</div>`;};
+  $('kpis').innerHTML=K.map(k=>{const qb=(k[0]==='atrasada'||k[0]==='atencao')?quebra(k[0]):'';return `<button type="button" class="kpi k-${k[0]}${FILTRO_KPI===k[0]?' on':''}" data-kpi="${k[0]}"><div class="l">${k[1]}</div><div class="v">${k[2]}</div>${qb||`<div class="s">${k[3]}</div>`}</button>`;}).join('');
+  $('kpis').querySelectorAll('[data-kpi]').forEach(b=>b.onclick=()=>{FILTRO_KPI=(FILTRO_KPI===b.dataset.kpi&&!FILTRO_KPI_ET)?'':b.dataset.kpi;FILTRO_KPI_ET='';renderQuadro();});
+  $('kpis').querySelectorAll('[data-ket]').forEach(el=>el.onclick=ev=>{ev.stopPropagation();const st=el.dataset.kst,et=el.dataset.ket;if(FILTRO_KPI===st&&FILTRO_KPI_ET===et){FILTRO_KPI='';FILTRO_KPI_ET='';}else{FILTRO_KPI=st;FILTRO_KPI_ET=et;}renderQuadro();});
   const fab=ab.filter(x=>x.p.et==='fabrica').length,pag=ab.filter(x=>x.p.et==='pagamento').length,pend=ab.filter(x=>x.p.et==='pendente').length;
-  $('resumo-linha').innerHTML=`<b>${ab.length}</b> entregas em aberto: <b class="r">${c('atrasada')}</b> atrasadas · <b>${pend}</b> pendentes de início · <b>${fab}</b> aguardando a fábrica · <b>${pag}</b> aguardando pagamento${FILTRO_KPI?` · <a href="#" id="limpar-kpi">limpar filtro</a>`:''}`;
-  const l=$('limpar-kpi');if(l)l.onclick=ev=>{ev.preventDefault();FILTRO_KPI='';renderQuadro();};
+  $('resumo-linha').innerHTML=`<b>${ab.length}</b> entregas em aberto: <b class="r">${c('atrasada')}</b> atrasadas · <b>${pend}</b> pendentes de início · <b>${fab}</b> aguardando a fábrica · <b>${pag}</b> aguardando pagamento${FILTRO_KPI_ET?` · filtro: <b>${esc(PRAZO_INFO[FILTRO_KPI]||FILTRO_KPI)} em ${esc(FILTRO_KPI_ET)}</b>`:''}${FILTRO_KPI?` · <a href="#" id="limpar-kpi">limpar filtro</a>`:''}`;
+  const l=$('limpar-kpi');if(l)l.onclick=ev=>{ev.preventDefault();FILTRO_KPI='';FILTRO_KPI_ET='';renderQuadro();};
 }
 
 /* ---------------- quadro / lista ---------------- */
@@ -1018,7 +1038,7 @@ function renderPainel(){
   const cnt=(L,st)=>L.filter(e=>{const s=prazo(e).st;return st==='noprazo'?(s==='noprazo'||s==='agendada'):s===st;}).length;
   const tot={t:0,np:0,at:0,ar:0,sp:0};
   $('tbl-status').innerHTML=`<thead><tr><th>Status</th><th class="r">Total</th><th class="r">No prazo</th><th class="r">Atenção</th><th class="r">Atrasadas</th><th class="r">Sem previsão</th></tr></thead><tbody>${linhas.map(l=>{const r={t:l.L.length,np:cnt(l.L,'noprazo'),at:cnt(l.L,'atencao'),ar:cnt(l.L,'atrasada'),sp:cnt(l.L,'semprev')};if(l.id!=='div')Object.keys(tot).forEach(k=>tot[k]+=r[k]);return `<tr class="click" data-status="${l.id}"><td>${l.id==='div'?'<span class="bdg div">!</span> ':''}${esc(l.nome)}</td><td class="num">${r.t}</td><td class="num">${r.np||''}</td><td class="num">${r.at||''}</td><td class="r">${r.ar?'<b>'+r.ar+'</b>':''}</td><td class="num">${r.sp||''}</td></tr>`;}).join('')}<tr><td><b>Total</b></td><td class="num"><b>${tot.t}</b></td><td class="num">${tot.np}</td><td class="num">${tot.at}</td><td class="r"><b>${tot.ar}</b></td><td class="num">${tot.sp}</td></tr></tbody>`;
-  $('tbl-status').querySelectorAll('[data-status]').forEach(tr=>tr.onclick=()=>{VISAO='lista';FILTRO_ETAPA=tr.dataset.status;FILTRO_KPI='';irAba('quadro');});
+  $('tbl-status').querySelectorAll('[data-status]').forEach(tr=>tr.onclick=()=>{VISAO='lista';FILTRO_ETAPA=tr.dataset.status;FILTRO_KPI='';FILTRO_KPI_ET='';irAba('quadro');});
   /* por mês (12 meses) */
   const meses=[];const d0=new Date();for(let i=11;i>=0;i--){const d=new Date(d0.getFullYear(),d0.getMonth()-i,1);meses.push(d.getFullYear()+'-'+pad(d.getMonth()+1));}
   const porMes=meses.map(m=>todas.filter(e=>!e.virtual&&(e.termino||'').slice(0,7)===m).length);const mx=Math.max(1,...porMes);
