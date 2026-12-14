@@ -380,6 +380,8 @@ tr.grp .pbar{max-width:320px;margin-top:5px;}
       <input type="search" id="q-busca" placeholder="Buscar cliente, fazenda, obra, número ou ID…">
       <select id="q-consultor"></select>
       <select id="q-prazo"><option value="">Todos os prazos</option><option value="atrasada">Só atrasadas</option><option value="atencao">Só em atenção</option><option value="div">Só com divergência</option></select>
+      <select id="q-ano" title="Ano da entrega (início da ET; se não iniciada, conclusão da obra)"><option value="">Ano: todos</option></select>
+      <select id="q-mes" title="Mês da entrega (início da ET; se não iniciada, conclusão da obra)"><option value="">Mês: todos</option></select>
       <label class="chk" id="q-conc-wrap" style="display:inline-flex;"><input type="checkbox" id="q-concluidos"> Mostrar concluídos</label><div class="vis-switch" id="vis-switch"><button type="button" data-v="raias" class="on">☷ Por obra</button><button type="button" data-v="quadro">▦ Por lote</button><button type="button" data-v="lista">☰ Lista</button></div>
     </div>
     <div class="etapas-chips" id="etapas-chips" style="display:none"></div>
@@ -762,9 +764,20 @@ function todasComVirtuais(){return [...live('entregas'),...pendenciasObras()];}
 function normOrcId(v){return String(v||'').toUpperCase().replace(/^ID\s*-?\s*/,'').replace(/[^0-9A-Z]/g,'');}
 function orcIdDe(e){const o=e&&e.obraId?obraPorId(e.obraId):null;return normOrcId((e&&e.orcamentoId)||(o&&o.orcamentoId)||'');}
 function bateBusca(e,q){if(!q)return true;const k=chave(q);return chave([e.numero,e.cliente,e.fazenda,e.obra,itensResumo(e),e.consultor,orcIdDe(e)].join(' ')).includes(k);}
+/* data usada no filtro de ano/mês: início da ET; se ainda não começou, conclusão da obra (ou cadastro) */
+function dataFiltroEntrega(e){return String(e.inicio||e.dataConclusaoObra||(e.criadoEm||'').slice(0,10)||'').slice(0,10);}
+function bateAnoMes(e){const a=$('q-ano')?$('q-ano').value:'',m=$('q-mes')?$('q-mes').value:'';if(!a&&!m)return true;const d=dataFiltroEntrega(e);if(!/^\d{4}-\d{2}/.test(d))return false;if(a&&d.slice(0,4)!==a)return false;if(m&&d.slice(5,7)!==m)return false;return true;}
+function preencherAnoMes(){
+  const sa=$('q-ano'),sm=$('q-mes');if(!sa||!sm)return;
+  const va=sa.value,vm=sm.value;
+  const anos=[...new Set(todasComVirtuais().map(e=>dataFiltroEntrega(e).slice(0,4)).filter(x=>/^\d{4}$/.test(x)))].sort().reverse();
+  sa.innerHTML='<option value="">Ano: todos</option>'+anos.map(a=>`<option value="${a}">${a}</option>`).join('');sa.value=anos.includes(va)?va:'';
+  if(sm.options.length<13)sm.innerHTML='<option value="">Mês: todos</option>'+MESES.map((n,i)=>`<option value="${String(i+1).padStart(2,'0')}">${n}</option>`).join('');sm.value=vm;
+}
 function filtradasQuadro(){
   const q=$('q-busca').value,c=$('q-consultor').value,p=$('q-prazo').value;
   return todasComVirtuais().filter(e=>{
+    if(!bateAnoMes(e))return false;
     if(!bateBusca(e,q))return false;
     if(c&&e.consultor!==c)return false;
     if(p==='div'&&!divAtiva(e))return false;
@@ -780,7 +793,7 @@ function filtradasQuadro(){
     return true;
   });
 }
-['q-busca','q-consultor','q-prazo'].forEach(id=>$(id).addEventListener(id==='q-busca'?'input':'change',renderQuadro));
+['q-busca','q-consultor','q-prazo','q-ano','q-mes'].forEach(id=>$(id).addEventListener(id==='q-busca'?'input':'change',renderQuadro));
 $('q-concluidos').addEventListener('change',()=>{$('q-conc-wrap').classList.toggle('on',$('q-concluidos').checked);renderQuadro();});
 document.querySelectorAll('#vis-switch button').forEach(b=>b.onclick=()=>{VISAO=b.dataset.v;try{localStorage.setItem(STORE_KEY+'-vis2',VISAO);}catch(e){}renderQuadro();});
 
@@ -827,7 +840,7 @@ function ligarCards(raiz){
 
 /* ---------------- KPIs ---------------- */
 function renderKpis(){
-  const todas=todasComVirtuais();const pr=todas.map(e=>({e,p:prazo(e)}));
+  const todas=todasComVirtuais().filter(bateAnoMes);const pr=todas.map(e=>({e,p:prazo(e)}));
   const ab=pr.filter(x=>ABERTAS.includes(x.p.et));
   const c=st=>ab.filter(x=>x.p.st===st).length;
   const mes=hojeISO().slice(0,7);
@@ -849,7 +862,7 @@ function renderKpis(){
 /* ---------------- quadro / lista ---------------- */
 function renderQuadro(){
   setSel('q-consultor',listaConsultores(),'Todos os consultores');
-  renderKpis();
+  preencherAnoMes();renderKpis();
   document.querySelectorAll('#vis-switch button').forEach(b=>b.classList.toggle('on',b.dataset.v===VISAO));
   montarGrupos();const lista=filtradasQuadro();const el=$('quadro');
   $('q-conc-wrap').style.display=VISAO==='raias'?'':'none';
@@ -879,12 +892,12 @@ function barraPivos(g){if(!g.total)return '';const p=v=>Math.min(100,v/g.total*1
 function textoPivos(g){if(!g.total&&!g.feitos)return 'sem pivôs informados';return `${g.feitos} de ${g.total} pivô(s) com ET${g.retPend?` · <b style="color:var(--ferrugem)">${g.retPend} incompleto(s), aguardando retorno</b>`:''}${g.totalOrigem==='manual'?' <span class="muted">(ajustado)</span>':g.totalOrigem==='lotes'?' <span class="muted">(soma dos lotes)</span>':''}`;}
 function renderRaias(lista){
   const G=montarGrupos();const ids=new Set(lista.map(e=>e.id));
-  const filtro=!!($('q-busca').value||$('q-consultor').value||$('q-prazo').value||FILTRO_KPI);
+  const filtro=!!($('q-busca').value||$('q-consultor').value||$('q-prazo').value||$('q-ano').value||$('q-mes').value||FILTRO_KPI);
   const mostrarConc=$('q-concluidos').checked||!!$('q-busca').value;
   const clis=new Map();
   G.forEach(g=>{
     const lotes=g.lotes.filter(e=>ids.has(e.id));const vOk=!!(g.virtual&&ids.has(g.virtual.id));
-    const q=$('q-busca').value;const saldoOk=!$('q-consultor').value&&!$('q-prazo').value&&(!FILTRO_KPI||FILTRO_KPI==='aberto')&&g.saldo>0&&g.totalOrigem!=='lotes'&&(!q||chave([g.cliente,g.obra,g.fazenda,g.cods.join(' ')].join(' ')).includes(chave(q)));
+    const q=$('q-busca').value;const saldoOk=!$('q-consultor').value&&!$('q-prazo').value&&!$('q-ano').value&&!$('q-mes').value&&(!FILTRO_KPI||FILTRO_KPI==='aberto')&&g.saldo>0&&g.totalOrigem!=='lotes'&&(!q||chave([g.cliente,g.obra,g.fazenda,g.cods.join(' ')].join(' ')).includes(chave(q)));
     if(!lotes.length&&!vOk&&!saldoOk)return;
     if(!g.ativo&&!mostrarConc)return;
     const k=chave(g.cliente);if(!clis.has(k))clis.set(k,{k,nome:g.cliente,grupos:[]});
