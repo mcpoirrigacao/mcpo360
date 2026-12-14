@@ -235,6 +235,7 @@ main.largo{max-width:1500px;}
 .etc .rod{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px;}
 .etc .rod .clip{margin-left:auto;font-size:.72rem;color:var(--texto-suave);white-space:nowrap;}
 .bdg{display:inline-block;font-size:.62rem;font-weight:700;padding:2px 7px;border-radius:9px;white-space:nowrap;letter-spacing:.2px;}
+.bdg.atrasada,.bdg.atencao{white-space:normal;}
 .bdg.atrasada{background:#f7e1df;color:var(--vermelho);}.bdg.atencao{background:#fbf2d3;color:#8a6a07;}.bdg.noprazo{background:#e4f1e6;color:var(--ok);}
 .bdg.semprev{background:#ecebe6;color:#5d5f5a;}.bdg.concluida{background:#dfe9e1;color:var(--azul-escuro);}.bdg.div{background:var(--vermelho);color:#fff;}
 .bdg.montagem{background:#f3e6de;color:var(--ferrugem);}.bdg.etapa{background:#e8eef5;color:#2d4f73;}
@@ -894,7 +895,7 @@ function renderRaias(lista){
     .sort((a,b)=>(ORD_ST[a.pior]??5)-(ORD_ST[b.pior]??5)||b.atr-a.atr||b.ab-a.ab||a.nome.localeCompare(b.nome,'pt-BR'));
   const cab=`<div class="rz-h"><div>Cliente / obra</div>${ETAPAS.map((et,i)=>`<div><span class="n">${i+1}</span>${esc(et.nome)}</div>`).join('')}</div>`;
   const chip=e=>{const pr=prazo(e);const st=divAtiva(e)||faltaImp(e)?'div':pr.st;const l=LOTE[e.id];
-    return `<button type="button" class="lt st-${st}" data-abrir="${esc(e.id)}" title="${esc((e.numero||'')+' · '+itensResumo(e)+(e.consultor?' · '+e.consultor:''))}"><b>${ehRetorno(e)?'↩ ':''}${l?'Lote '+l.n:'Lote'}</b> · ${esc(itensResumo(e)||'—')}<small>${esc(tagsCurtas(e))}${pr.et==='paga'?'paga '+fmtDc(e.pagamento):pr.dias==null?'sem data':pr.dias<0?'começa em '+(-pr.dias)+'d':pr.dias+'d'+(divAtiva(e)?' · divergência':'')}${e.consultor?' · '+esc(e.consultor.split(' ')[0]):''}</small></button>`;};
+    return `<button type="button" class="lt st-${st}" data-abrir="${esc(e.id)}" title="${esc((e.numero||'')+' · '+itensResumo(e)+(e.consultor?' · '+e.consultor:''))}"><b>${ehRetorno(e)?'↩ ':''}${l?'Lote '+l.n:'Lote'}</b> · ${esc(itensResumo(e)||'—')}<small>${esc(tagsCurtas(e))}${pr.et==='paga'?'paga '+fmtDc(e.pagamento):pr.dias==null?'sem data':pr.dias<0?'começa em '+(-pr.dias)+'d':pr.dias+'d'+(pr.st==='atrasada'&&pr.lim?' · '+(pr.dias-pr.lim)+'d além do prazo':'')+(divAtiva(e)?' · divergência':'')}${e.consultor?' · '+esc(e.consultor.split(' ')[0]):''}</small></button>`;};
   const linhas=C.map(c=>{
     const aberto=c.ab?!CLI_FECHADO.has(c.k):CLI_ABERTO_R.has(c.k)||!!$('q-busca').value;
     const head=`<div class="rz-cli${aberto?' on':''}" data-cli="${esc(c.k)}"><span class="tg">${aberto?'▾':'▸'}</span><b>${esc(c.nome)}</b><span class="muted">${c.grupos.length} obra(s) · ${c.lotes} lote(s)${c.tot?` · ${c.feitos} de ${c.tot} pivôs`:''}</span>${c.ab?(c.atr?'':bdgSt(c.pior)):'<span class="bdg concluida">tudo pago</span>'}${c.atr?`<span class="bdg atrasada">${c.atr} atrasado(s)</span>`:''}${c.div?'<span class="bdg div">Divergência</span>':''}</div>`;
