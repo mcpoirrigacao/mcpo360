@@ -3216,7 +3216,8 @@ async function abrirAtualizarObras(){
     const obsTxt=[mp.obsProposta?'Proposta: '+mp.obsProposta:'',mp.obsInternas?'Internas: '+mp.obsInternas:''].filter(Boolean).join(' | ');
     const obsJaTem=(!mp.obsProposta||(x.obra.descricao||'').includes(mp.obsProposta))&&(!mp.obsInternas||(x.obra.descricao||'').includes(mp.obsInternas));
     const suspeito=mo&&mo.margemPct<0;
-    return `<tr><td><input type="checkbox" data-atu="${i}" ${(x.aprox||suspeito)?'':'checked'}></td>`+
+    const busca=normCasar([x.cliente?x.cliente.nome:'',x.obra.nome,info.cliente||'',info.obra||'',orcIdDoRegistro(x.orc.registro),x.obra.orcamentoId||''].join(' '));
+    return `<tr data-busca="${escapeHtml(busca)}"><td><input type="checkbox" data-atu="${i}" ${(x.aprox||suspeito)?'':'checked'}></td>`+
       `<td>${escapeHtml((x.cliente?x.cliente.nome:'?')+' — '+x.obra.nome)}${jaTem?' <span class="reg R1">já tem margem</span>':''}</td>`+
       `<td>${escapeHtml(info.obra||'')}${x.porId?` <span class="reg R1">por ID ${normOrcId(x.obra.orcamentoId)}</span>`:` <span class="reg R2" style="font-family:monospace;">ID ${orcIdDoRegistro(x.orc.registro)}</span>`}${x.modo==='aprox'?' <span class="reg R2">cliente + obra aproximada</span>':x.modo==='cliente'?' <span class="reg R2">só pelo cliente — conferir</span>':x.modo==='nome'?' <span class="reg R1">cliente + obra</span>':''}${x.qtd>1?` <span class="nota">(${x.qtd} versões)</span>`:''}<br><span class="nota">${dataRegistroOrcamento(x.orc.registro)?fmtData(new Date(dataRegistroOrcamento(x.orc.registro)).toISOString().slice(0,10)):'sem data'}</span></td>`+
       `<td class="num">${brl(x.orc.registro.valorFinal)}${dif?`<br><span class="nota" style="color:var(--erro);">negociado ${brl(x.obra.valorNegociado)}</span>`:''}</td>`+
@@ -3224,12 +3225,18 @@ async function abrirAtualizarObras(){
       `<td class="num">${mo?fmtPctMargem(mo.impostoPct)+'<br><span class="nota">'+brl(mo.impostoValor)+'</span>':'—'}</td>`+
       `<td style="max-width:200px;font-size:.76rem;">${obsTxt?escapeHtml(obsTxt.length>140?obsTxt.slice(0,140)+'…':obsTxt)+(obsJaTem?' <span class="reg R1">já incluídas</span>':''):'<span class="nota">sem observações no orçamento</span>'}${mo&&mo.divergeDoNominal?`<br><span class="reg R2" title="Margem nominal do orçamento: ${fmtPctMargem(mo.margemNominalPct)}">margem real ≠ nominal (${fmtPctMargem(mo.margemNominalPct)})</span>`:''}${suspeito?'<br><span class="reg R2">margem negativa — conferir</span>':''}</td></tr>`;
   }).join('');
-  lista.innerHTML=(comMatch.length?`<div class="tablewrap"><table class="dt"><thead><tr><th></th><th>Obra cadastrada</th><th>Orçamento encontrado</th><th class="r">Valor orçado</th><th class="r">Margem líquida</th><th class="r">Imposto</th><th>Observações a acrescentar</th></tr></thead><tbody>${linhas}</tbody></table></div>
+  lista.innerHTML=(comMatch.length?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><input type="search" id="busca-atualizar-obras" placeholder="Pesquisar cliente, obra ou ID do orçamento…" style="flex:1;min-width:240px;border:1px solid var(--borda);border-radius:4px;padding:8px 10px;font-size:.86rem;"><button type="button" class="btn ghost small" id="marcar-visiveis-atu">Marcar os listados</button><button type="button" class="btn ghost small" id="desmarcar-visiveis-atu">Desmarcar os listados</button><span id="cont-busca-atu" class="nota"></span></div><div class="tablewrap"><table class="dt"><thead><tr><th></th><th>Obra cadastrada</th><th>Orçamento encontrado</th><th class="r">Valor orçado</th><th class="r">Margem líquida</th><th class="r">Imposto</th><th>Observações a acrescentar</th></tr></thead><tbody>${linhas}</tbody></table></div>
     <div style="margin-top:12px;"><button class="btn primary small" id="btn-aplicar-atualizar-obras" type="button">Atualizar obras marcadas</button> <span id="status-aplicar-atualizar-obras" style="font-size:.78rem;color:var(--texto-suave);margin-left:8px;"></span></div>`:'<p class="nota">Nenhuma obra cadastrada tem orçamento correspondente (por ID ou pelo nome do cliente).</p>')+
     (sem.length?`<details style="margin-top:12px;"><summary style="cursor:pointer;font-size:.8rem;">${sem.length} obra(s) sem orçamento correspondente</summary><div class="nota" style="margin-top:6px;">${sem.map(x=>escapeHtml((x.cliente?x.cliente.nome:'?')+' — '+x.obra.nome)+(x.idSemOrc?` <span class="reg R2">ID ${x.idSemOrc} não encontrado na orçamentação</span>`:'')).join('<br>')}</div></details>`:'');
+  const inpB=document.getElementById('busca-atualizar-obras');
+  const filtrarAtu=()=>{const k=normCasar(inpB?inpB.value:'');let vis=0;lista.querySelectorAll('tr[data-busca]').forEach(tr=>{const ok=!k||k.split(' ').every(t=>tr.dataset.busca.includes(t));tr.style.display=ok?'':'none';if(ok)vis++;});const c=document.getElementById('cont-busca-atu');if(c)c.textContent=k?`${vis} de ${comMatch.length} obra(s) listada(s) — "Atualizar" vale só para as listadas`:'';};
+  if(inpB){inpB.addEventListener('input',filtrarAtu);setTimeout(()=>inpB.focus(),50);}
+  const marcarVis=v=>{lista.querySelectorAll('tr[data-busca]').forEach(tr=>{if(tr.style.display!=='none'){const cb=tr.querySelector('[data-atu]');if(cb)cb.checked=v;}});};
+  const mv=document.getElementById('marcar-visiveis-atu'),dv=document.getElementById('desmarcar-visiveis-atu');
+  if(mv)mv.onclick=()=>marcarVis(true);if(dv)dv.onclick=()=>marcarVis(false);
   const btn=document.getElementById('btn-aplicar-atualizar-obras');
   if(btn)btn.addEventListener('click',async()=>{
-    const marcadas=[...lista.querySelectorAll('[data-atu]:checked')].map(el=>comMatch[Number(el.dataset.atu)]);
+    const marcadas=[...lista.querySelectorAll('[data-atu]:checked')].filter(el=>el.closest('tr').style.display!=='none').map(el=>comMatch[Number(el.dataset.atu)]);   /* com pesquisa ativa, só as obras listadas */
     const stp=document.getElementById('status-aplicar-atualizar-obras');
     if(!marcadas.length){stp.textContent='⚠ marque ao menos uma obra.';return;}
     if(!await confirmarAcao(`Atualizar ${marcadas.length} obra(s) com margem orçada e observações do orçamento?`))return;
