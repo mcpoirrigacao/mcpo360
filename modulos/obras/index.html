@@ -835,10 +835,14 @@ function ajustarAlturaWrap(wrapId,qtdCategorias,porCategoria){
   wrap.style.height=Math.max(340,qtdCategorias*(porCategoria||34)+70)+'px';
 }
 function tooltipValorCompleto(){return {callbacks:{label:ctx=>` ${ctx.dataset.label||''}: ${brl(ctx.raw)}`}};}
+/* Gráficos por tipo: só SAIDA/ENTRADA vêm dos lançamentos; o NEGOCIADO vem do "Valor negociado" das obras do filtro
+   (lançamentos antigos do tipo NEGOCIADO e lançamentos sem tipo ficam de fora). */
+function lancsParaGraficoTipo(base){return base.filter(l=>{const t=String(l.tipo||'').toUpperCase().trim();if(t!=='SAIDA'&&t!=='ENTRADA')return false;return !(t==='SAIDA'&&!categoriaComponeCusto(l.categoria));});}
 function renderGraficoResumoObra(base){
   const canvas=document.getElementById('chart-resumo-obra');if(!canvas||!window.Chart)return;
-  base=base.filter(l=>!(String(l.tipo||'').toUpperCase().trim()==='SAIDA'&&!categoriaComponeCusto(l.categoria)));
+  base=lancsParaGraficoTipo(base);
   const porCliente={};
+  obrasFiltradasPeloPainel().forEach(o=>{const v=n(o.valorNegociado);if(!v)return;const c=clientePorId(o.clienteId);const cli=c?c.nome:'(sem cliente)';porCliente[cli]=porCliente[cli]||{};porCliente[cli].NEGOCIADO=(porCliente[cli].NEGOCIADO||0)+v;});
   base.forEach(l=>{
     const cli=nomeClienteDoLancamento(l);
     const tipo=String(l.tipo||'(sem tipo)').toUpperCase().trim();
@@ -847,7 +851,7 @@ function renderGraficoResumoObra(base){
     porCliente[cli][tipo]=(porCliente[cli][tipo]||0)+val;
   });
   const clientesOrdenados=Object.entries(porCliente).map(([cli,tipos])=>[cli,Object.values(tipos).reduce((a,b)=>a+b,0)]).sort((a,b)=>b[1]-a[1]).slice(0,12).map(x=>x[0]);
-  const tiposPresentes=Array.from(new Set(base.map(l=>String(l.tipo||'').toUpperCase().trim()).filter(Boolean)));
+  const tiposPresentes=['SAIDA','ENTRADA','NEGOCIADO'].filter(tp=>Object.values(porCliente).some(x=>x[tp]));
   const datasets=tiposPresentes.map(tp=>({label:tp,data:clientesOrdenados.map(cli=>(porCliente[cli]&&porCliente[cli][tp])||0),backgroundColor:corTipo(tp)}));
   ajustarAlturaWrap('wrap-resumo-obra',clientesOrdenados.length,tiposPresentes.length>1?46:34);
   if(chartResumoObra)chartResumoObra.destroy();
@@ -855,9 +859,10 @@ function renderGraficoResumoObra(base){
 }
 function renderGraficoBalanco(base){
   const canvas=document.getElementById('chart-balanco');if(!canvas||!window.Chart)return;
-  base=base.filter(l=>!(String(l.tipo||'').toUpperCase().trim()==='SAIDA'&&!categoriaComponeCusto(l.categoria)));
-  const porTipo={};
-  base.forEach(l=>{const tp=String(l.tipo||'(sem tipo)').toUpperCase().trim();porTipo[tp]=(porTipo[tp]||0)+valorTotalLancamento(l);});
+  base=lancsParaGraficoTipo(base);
+  const porTipo={SAIDA:0,ENTRADA:0};
+  base.forEach(l=>{const tp=String(l.tipo).toUpperCase().trim();porTipo[tp]=(porTipo[tp]||0)+valorTotalLancamento(l);});
+  porTipo.NEGOCIADO=obrasFiltradasPeloPainel().reduce((a,o)=>a+n(o.valorNegociado),0);
   const labels=Object.keys(porTipo),dados=labels.map(l=>porTipo[l]),cores=labels.map(corTipo);
   if(chartBalanco)chartBalanco.destroy();
   chartBalanco=new Chart(canvas.getContext('2d'),{type:'bar',data:{labels,datasets:[{label:'Valor',data:dados,backgroundColor:cores}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:tooltipValorCompleto()},scales:{y:{ticks:{callback:v=>brlCompacto(v)}}}}});
