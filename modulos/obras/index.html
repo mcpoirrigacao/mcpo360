@@ -212,7 +212,7 @@ function loadSheetJs(){return new Promise((res,rej)=>{if(window.XLSX){res();retu
     <h2 class="pane-title">Painel</h2>
     <p class="pane-desc">Visão financeira — custo, negociado, recebido e resultado, a partir dos Lançamentos.</p>
     <div class="filtros-topo" id="filtros-topo-painel"></div>
-    <div class="totals-strip" id="strip-painel"></div>
+    <div class="totals-strip" id="strip-painel" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));"></div>
     <div class="card" id="card-margem-media" style="margin-bottom:16px;"></div>
     <div class="grid" style="grid-template-columns:1fr;">
       <div class="card chart-card"><h3>Resumo Obra <span class="h3-side">principais clientes × tipo</span></h3><div class="chart-wrap" id="wrap-resumo-obra"><canvas id="chart-resumo-obra"></canvas></div></div>
@@ -1074,6 +1074,7 @@ function renderPainel(){
     tbox('Negociado',brl(negociado)),
     tbox('Recebido',brl(recebido)),
     tbox(resultado<0?'Resultado ⚠':'Resultado',brl(resultado),'Negociado − Custo',{accent:true}),
+    tbox(recebido-custo<0?'Fluxo de caixa ⚠':'Fluxo de caixa',brl(recebido-custo),'Recebido − Custo',{accent:recebido-custo<0}),
   ].join('');
   renderCardMargemMedia(base);
   renderGraficoResumoObra(base);
