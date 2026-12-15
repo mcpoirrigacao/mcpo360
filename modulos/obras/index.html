@@ -2381,7 +2381,9 @@ function abrirModal(entidade,id,seed){
     const elDataConclusao=document.getElementById('campo-modal-dataConclusao');
     if(elIni)elIni.addEventListener('input',atualizarStatusExibidoNoModal);
     if(elPrazo)elPrazo.addEventListener('input',atualizarStatusExibidoNoModal);
-    if(elDataConclusao)elDataConclusao.addEventListener('input',atualizarStatusExibidoNoModal);
+    /* data de conclusão preenchida (até hoje) marca "Concluído"; apagar a data desmarca */
+    const sincConclusao=()=>{if(elConcluida&&elDataConclusao){const v=elDataConclusao.value,hoje=new Date().toISOString().slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(v)&&v<=hoje)elConcluida.checked=true;else if(!v)elConcluida.checked=false;}atualizarStatusExibidoNoModal();};
+    if(elDataConclusao){elDataConclusao.addEventListener('input',sincConclusao);elDataConclusao.addEventListener('change',sincConclusao);}
     if(elConcluida)elConcluida.addEventListener('change',()=>{
       if(elConcluida.checked&&elDataConclusao&&!elDataConclusao.value)elDataConclusao.value=new Date().toISOString().slice(0,10);
       atualizarStatusExibidoNoModal();
