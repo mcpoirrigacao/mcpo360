@@ -268,6 +268,7 @@ function loadSheetJs(){return new Promise((res,rej)=>{if(window.XLSX){res();retu
       <button class="btn ghost somente-admin" id="btn-importar-orcamento" type="button">Importar de Orçamento</button>
       <button class="btn ghost somente-admin" id="btn-premiacao-mes" type="button">Premiação do Mês</button>
       <button class="btn ghost somente-admin" id="btn-atualizar-obras-orcamento" type="button">Atualizar obras com orçamento</button>
+      <button class="btn ghost" id="btn-exportar-resumo-obras" type="button">⬇ Exportar resumo de obras</button>
     </div>
     <div class="card">
       <h3>Filtros</h3>
@@ -1651,15 +1652,59 @@ function obraSemTecnicoHoje(obra){
   const hoje=new Date();const hojeZerado=new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());
   return tecnicosAlocadosNaObraEmData(obra.id,hojeZerado).length===0;
 }
-function renderObras(){
-  const admin=souAdmin();
-  document.getElementById('btn-nova-obra').style.display=admin?'':'none';
-  const tbody=document.getElementById('tbody-obras');
+function obrasDaListaFiltrada(){
   let lista=[...obras];
   if(filtroObrasCliente)lista=lista.filter(o=>{const c=clientePorId(o.clienteId);return c&&c.nome===filtroObrasCliente;});
   if(filtroObrasId)lista=lista.filter(o=>o.id===filtroObrasId);
   if(filtroObrasStatus)lista=lista.filter(o=>statusEfetivo(o)===filtroObrasStatus);
   lista.sort((a,b)=>{const ca=clientePorId(a.clienteId),cb=clientePorId(b.clienteId);return (ca?ca.nome:'').localeCompare(cb?cb.nome:'');});
+  return lista;
+}
+/* Resumo de obras em Excel: respeita os filtros da aba Obras. Aba 1 = obras com status; aba 2 = totais por status. */
+async function exportarResumoObras(){
+  const lista=obrasDaListaFiltrada();
+  if(!lista.length){toast('Nenhuma obra para exportar com esses filtros.');return;}
+  try{await loadSheetJs();}catch(e){toast('Não consegui carregar a biblioteca de Excel. Tente de novo.');return;}
+  const ORDEM_ST=['Andamento Atrasada','Em andamento','Pausada','Pendente','Concluída'];
+  const linhas=lista.map(o=>{
+    const c=clientePorId(o.clienteId);const L=lancamentos.filter(l=>l.obraId===o.id);
+    const custo=somaPorTipo('SAIDA',L),receb=somaPorTipo('ENTRADA',L),neg=n(o.valorNegociado);
+    const prev=dataPrevistaConclusao(o);const da=diasAtraso(o);
+    return {st:statusEfetivo(o),row:[c?c.nome:'',o.nome,c?(c.regional||''):'',statusEfetivo(o),textoAtraso(o),da==null?'':da,
+      o.dataInicio?fmtData(o.dataInicio):'',prev?fmtData(prev):'',o.concluida&&o.dataConclusao?fmtData(o.dataConclusao):'',
+      normalizarCodProjetos(o.codProjetos).join(', '),normOrcId(o.orcamentoId),round2(neg),round2(custo),round2(receb),round2(neg-custo),L.length]};
+  }).sort((a,b)=>{const ia=ORDEM_ST.indexOf(a.st),ib=ORDEM_ST.indexOf(b.st);return ((ia<0?99:ia)-(ib<0?99:ib))||String(a.row[0]).localeCompare(String(b.row[0]),'pt-BR');});
+  const cab=['Cliente','Obra','Regional','Status','Situação do prazo','Atraso (dias; negativo = adiantada)','Data de início','Previsão de término','Data de conclusão','Cód. projeto','ID do orçamento','Negociado (R$)','Custo (R$)','Recebido (R$)','Resultado (R$)','Lançamentos'];
+  const dados=linhas.map(x=>x.row);
+  const ws=XLSX.utils.aoa_to_sheet([cab].concat(dados));
+  const L=i=>String.fromCharCode(65+i),ult=dados.length+1,tot=ult+1;
+  ws['A'+tot]={t:'s',v:'TOTAL'};
+  [11,12,13,14].forEach(i=>{const v=dados.reduce((a,r)=>a+(typeof r[i]==='number'?r[i]:0),0);ws[L(i)+tot]={t:'n',f:`SUM(${L(i)}2:${L(i)}${ult})`,v:round2(v),z:'#,##0.00'};for(let r=2;r<=ult;r++){const c=ws[L(i)+r];if(c&&c.t==='n')c.z='#,##0.00';}});
+  ws['!ref']=`A1:${L(cab.length-1)}${tot}`;
+  ws['!cols']=[{wch:30},{wch:28},{wch:12},{wch:18},{wch:20},{wch:14},{wch:13},{wch:13},{wch:13},{wch:16},{wch:12},{wch:15},{wch:15},{wch:15},{wch:15},{wch:11}];
+  ws['!autofilter']={ref:`A1:${L(cab.length-1)}${ult}`};
+  /* aba de status */
+  const porSt=new Map();linhas.forEach(x=>{const g=porSt.get(x.st)||{q:0,neg:0,custo:0,res:0,atr:0};g.q++;g.neg+=x.row[11];g.custo+=x.row[12];g.res+=x.row[14];if(typeof x.row[5]==='number'&&x.row[5]>0)g.atr++;porSt.set(x.st,g);});
+  const sts=[...porSt.keys()].sort((a,b)=>{const ia=ORDEM_ST.indexOf(a),ib=ORDEM_ST.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);});
+  const cab2=['Status','Obras','% das obras','Com atraso','Negociado (R$)','Custo (R$)','Resultado (R$)'];
+  const d2=sts.map(st=>{const g=porSt.get(st);return [st,g.q,g.q/linhas.length,g.atr,round2(g.neg),round2(g.custo),round2(g.res)];});
+  d2.push(['TOTAL',linhas.length,1,d2.reduce((a,r)=>a+r[3],0),round2(d2.reduce((a,r)=>a+r[4],0)),round2(d2.reduce((a,r)=>a+r[5],0)),round2(d2.reduce((a,r)=>a+r[6],0))]);
+  const ws2=XLSX.utils.aoa_to_sheet([cab2].concat(d2));
+  for(let r=2;r<=d2.length+1;r++){const p=ws2['C'+r];if(p)p.z='0.0%';['E','F','G'].forEach(c=>{const x=ws2[c+r];if(x)x.z='#,##0.00';});}
+  ws2['!cols']=[{wch:20},{wch:8},{wch:12},{wch:11},{wch:16},{wch:16},{wch:16}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Obras');
+  XLSX.utils.book_append_sheet(wb,ws2,'Por status');
+  const h=new Date();
+  XLSX.writeFile(wb,'resumo_obras_'+h.getFullYear()+'-'+String(h.getMonth()+1).padStart(2,'0')+'-'+String(h.getDate()).padStart(2,'0')+'.xlsx');
+  toast(`Excel gerado com ${linhas.length} obra(s).`);
+}
+document.getElementById('btn-exportar-resumo-obras').addEventListener('click',exportarResumoObras);
+function renderObras(){
+  const admin=souAdmin();
+  document.getElementById('btn-nova-obra').style.display=admin?'':'none';
+  const tbody=document.getElementById('tbody-obras');
+  const lista=obrasDaListaFiltrada();
   tbody.innerHTML=lista.length?lista.map(o=>{
     const c=clientePorId(o.clienteId);
     const qtdLanc=lancamentos.filter(l=>l.obraId===o.id).length;
