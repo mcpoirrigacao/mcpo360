@@ -218,6 +218,7 @@ function loadSheetJs(){return new Promise((res,rej)=>{if(window.XLSX){res();retu
       <div class="card chart-card"><h3>Resumo Obra <span class="h3-side">principais clientes × tipo</span></h3><div class="chart-wrap" id="wrap-resumo-obra"><canvas id="chart-resumo-obra"></canvas></div></div>
       <div class="card chart-card"><h3>Balanço Financeiro <span class="h3-side">por tipo</span></h3><div class="chart-wrap" id="wrap-balanco"><canvas id="chart-balanco"></canvas></div></div>
       <div class="card chart-card"><h3>Custo por Categoria</h3><div class="chart-wrap" id="wrap-custo-categoria"><canvas id="chart-custo-categoria"></canvas></div></div>
+      <div class="card chart-card" id="card-sem-custo"><h3>Categorias que não compõem custo <span class="h3-side" id="tot-sem-custo"></span></h3><div class="chart-wrap" id="wrap-sem-custo"><canvas id="chart-sem-custo"></canvas></div><p class="nota" id="vazio-sem-custo" style="display:none;margin:6px 0 0;">Nenhum lançamento de saída nessas categorias com os filtros atuais. As categorias são definidas em Parâmetros.</p></div>
     </div>
     <div class="card" id="card-por-obra"></div>
   </section>
@@ -828,7 +829,7 @@ function renderFiltrosTopo(prefix){
 }
 
 /* ============================ GRÁFICOS (Chart.js) ============================ */
-let chartResumoObra=null,chartBalanco=null,chartCustoCategoria=null,chartResultadoRegional=null,chartResultadoCliente=null;
+let chartSemCusto=null,chartResumoObra=null,chartBalanco=null,chartCustoCategoria=null,chartResultadoRegional=null,chartResultadoCliente=null;
 function brlCompacto(v){try{return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',notation:'compact',maximumFractionDigits:1}).format(v||0);}catch(e){return brl(v);}}
 function ajustarAlturaWrap(wrapId,qtdCategorias,porCategoria){
   const wrap=document.getElementById(wrapId);if(!wrap)return;
@@ -879,6 +880,22 @@ function renderGraficoCustoCategoria(base){
   ajustarAlturaWrap('wrap-custo-categoria',labels.length,34);
   if(chartCustoCategoria)chartCustoCategoria.destroy();
   chartCustoCategoria=new Chart(canvas.getContext('2d'),{type:'bar',data:{labels,datasets:[{label:'Custo',data:dados,backgroundColor:'#c1541c'}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:tooltipValorCompleto()},scales:{x:{ticks:{callback:v=>brlCompacto(v)}},y:{ticks:{font:{size:11}}}}}});
+}
+/* Saídas em categorias marcadas em Parâmetros como "não compõe custo" (fora do Custo/Resultado), mesmo estilo do Custo por Categoria */
+function renderGraficoSemCusto(base){
+  const canvas=document.getElementById('chart-sem-custo');if(!canvas||!window.Chart)return;
+  const porCat={};
+  base.filter(l=>String(l.tipo||'').toUpperCase().trim()==='SAIDA'&&!categoriaComponeCusto(l.categoria)).forEach(l=>{const cat=l.categoria||'(sem categoria)';porCat[cat]=(porCat[cat]||0)+valorTotalLancamento(l);});
+  const entradas=Object.entries(porCat).sort((a,b)=>b[1]-a[1]);
+  const labels=entradas.map(e=>e[0]),dados=entradas.map(e=>e[1]);
+  const tot=dados.reduce((a,b)=>a+b,0);
+  document.getElementById('tot-sem-custo').textContent=labels.length?'total '+brl(tot)+' · fora do Custo e do Resultado':'fora do Custo e do Resultado';
+  document.getElementById('vazio-sem-custo').style.display=labels.length?'none':'';
+  document.getElementById('wrap-sem-custo').style.display=labels.length?'':'none';
+  if(chartSemCusto){chartSemCusto.destroy();chartSemCusto=null;}
+  if(!labels.length)return;
+  ajustarAlturaWrap('wrap-sem-custo',labels.length,34);
+  chartSemCusto=new Chart(canvas.getContext('2d'),{type:'bar',data:{labels,datasets:[{label:'Valor',data:dados,backgroundColor:'#5f6e62'}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:tooltipValorCompleto()},scales:{x:{ticks:{callback:v=>brlCompacto(v)}},y:{ticks:{font:{size:11}}}}}});
 }
 function renderGraficoResultadoRegional(base){
   const canvas=document.getElementById('chart-resultado-regional');if(!canvas||!window.Chart)return;
@@ -1080,6 +1097,7 @@ function renderPainel(){
   renderGraficoResumoObra(base);
   renderGraficoBalanco(base);
   renderGraficoCustoCategoria(base);
+  renderGraficoSemCusto(base);
   renderCardPorObra(base);
 }
 function renderRegional(){
