@@ -1884,7 +1884,7 @@ function campoHtmlGenerico(campo,valorAtual){
   }else if(campo.tipo==='number'){
     inputHtml=`<input type="number" step="any" id="${idc}" value="${valorAtual==null?'':valorAtual}">`;
   }else if(campo.tipo==='date'){
-    inputHtml=`<input type="date" id="${idc}" value="${valorAtual||''}">`;
+    inputHtml=`<input type="date" id="${idc}" value="${valorAtual||''}" min="2000-01-01" max="2099-12-31">`;
   }else if(campo.tipo==='select'){
     inputHtml=`<select id="${idc}"><option value="">—</option>${campo.opcoes.map(o=>`<option value="${escapeHtml(o)}" ${valorAtual===o?'selected':''}>${escapeHtml(o)}</option>`).join('')}</select>`;
   }else if(campo.tipo==='boolean'){
@@ -3305,6 +3305,8 @@ document.getElementById('btn-atualizar-obras-orcamento').addEventListener('click
   abrirAtualizarObras();
 });
 document.getElementById('btn-fechar-atualizar-obras').addEventListener('click',()=>{document.getElementById('overlay-atualizar-obras').style.display='none';});
+/* datas: o campo de data aceita ano com 5+ dígitos (ex.: 92026) — recusa ano fora de 2000–2099 em qualquer campo de data do app */
+document.addEventListener('change',ev=>{const el=ev.target;if(!el||el.type!=='date'||!el.value)return;const a=Number(el.value.slice(0,el.value.indexOf('-')));if(!(a>=2000&&a<=2099)){el.value='';toast('Data inválida: confira o ano (4 dígitos, ex.: 2026).');el.focus();}},true);
 async function graphGetJsonEtag(fp){const t=await getGraphToken();if(!t)return {ok:false};const base=await spDriveUrl(fp);if(!base)return {ok:false};try{const m=await fetch(base,{headers:{Authorization:'Bearer '+t}});if(m.status===404)return {ok:true,missing:true,data:null,etag:null};if(!m.ok)return {ok:false};const mj=await m.json();const etag=mj.eTag||mj.cTag||m.headers.get('ETag')||null;const c=await fetch(base+':/content',{headers:{Authorization:'Bearer '+t}});if(!c.ok)return {ok:false};return {ok:true,data:await c.json(),etag};}catch(e){return {ok:false};}}
 async function graphPutEtag(fp,body,etag){const t=await getGraphToken();if(!t)return {ok:false,status:0};const base=await spDriveUrl(fp);if(!base)return {ok:false,status:0};const h={Authorization:'Bearer '+t,'Content-Type':'application/octet-stream'};if(etag)h['If-Match']=etag;/* sem ETag: só CRIA o arquivo; se já existir o SharePoint recusa (409) e o app faz a mesclagem, em vez de sobrescrever tudo */try{const r=await fetch(base+':/content'+(etag?'':'?@microsoft.graph.conflictBehavior=fail'),{method:'PUT',headers:h,body});let ne=r.headers.get('ETag');if(r.ok){try{const j=await r.json();ne=j.eTag||j.cTag||ne;}catch(e){}}return {ok:r.ok,status:r.status,etag:ne};}catch(e){return {ok:false,status:0};}}
 let _pastaOk=false;
