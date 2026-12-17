@@ -955,7 +955,7 @@ function renderCardPorObra(baseLancamentos){
   const obrasBase=obrasFiltradasPeloPainel();
   if(!obrasBase.length){card.style.display='none';return;}
   const linhas=obrasBase.map(o=>{
-    const lancsObra=baseLancamentos.filter(l=>l.obraId===o.id);
+    const lancsObra=lancamentos.filter(l=>l.obraId===o.id);   /* visão por obra: todos os lançamentos da obra; ano/mês só escolhem as obras (data de negociação) */
     const custo=somaPorTipo('SAIDA',lancsObra),recebido=somaPorTipo('ENTRADA',lancsObra),negociado=n(o.valorNegociado);
     const c=clientePorId(o.clienteId);
     const mx=o.margemOrcada?margemExecutadaObra(o,lancsObra):null;
@@ -977,7 +977,7 @@ async function exportarPorObraExcel(baseLancamentos){
   if(!obrasBase.length){toast('Nenhuma obra para exportar.');return;}
   try{await loadSheetJs();}catch(e){toast('Não consegui carregar a biblioteca de Excel (sem acesso à internet/CDN). Tente de novo.');return;}
   const linhas=obrasBase.map(o=>{
-    const lancsObra=baseLancamentos.filter(l=>l.obraId===o.id);
+    const lancsObra=lancamentos.filter(l=>l.obraId===o.id);   /* visão por obra: todos os lançamentos da obra; ano/mês só escolhem as obras (data de negociação) */
     const custo=somaPorTipo('SAIDA',lancsObra),recebido=somaPorTipo('ENTRADA',lancsObra),negociado=n(o.valorNegociado);
     const c=clientePorId(o.clienteId);
     const mo=o.margemOrcada||null;
@@ -1052,10 +1052,10 @@ function renderCardMargemMedia(baseLancamentos){
     if(semOrc&&st!=='Concluída')return;            /* sem orçamento: só as concluídas, para escolher */
     const g=st==='Concluída'?grupos.con:(st==='Pendente'?null:grupos.and);
     if(!g)return;
-    if(semOrc){const mx=margemExecutadaObra(o,base.filter(l=>l.obraId===o.id));const c=clientePorId(o.clienteId);
+    if(semOrc){const mx=margemExecutadaObra(o,lancamentos.filter(l=>l.obraId===o.id));const c=clientePorId(o.clienteId);
       g.L.push({id:o.id,semOrc:true,nome:(c?c.nome:'?')+' — '+o.nome,st,orcV:0,orcM:0,orcP:null,exeV:mx&&mx.negociado>0?mx.negociado:0,exeM:mx&&mx.negociado>0?mx.margemValor:0,exeP:mx?mx.margemPct:null});return;}
     const vp=n(mo.valorProposta);
-    const mx=margemExecutadaObra(o,base.filter(l=>l.obraId===o.id));
+    const mx=margemExecutadaObra(o,lancamentos.filter(l=>l.obraId===o.id));
     const c=clientePorId(o.clienteId);
     g.L.push({id:o.id,nome:(c?c.nome:'?')+' — '+o.nome,st,
       orcV:vp>0?vp:0,orcM:vp>0?(mo.margemValor!=null?n(mo.margemValor):vp*n(mo.margemPct)/100):0,orcP:n(mo.margemPct),
@@ -1086,7 +1086,7 @@ function renderCardMargemMedia(baseLancamentos){
         <div style="display:flex;gap:6px;margin:6px 0;"><button type="button" class="btn ghost small" data-mm-todas="${g.k}">Marcar todas</button><button type="button" class="btn ghost small" data-mm-nenhuma="${g.k}">Desmarcar todas</button><span style="margin-left:auto;font-size:.66rem;color:var(--texto-suave);align-self:center;">orçada · executada</span></div>
         ${lista}</details>`:''}</div>`;
   };
-  card.innerHTML=`<h3>Margem global <span class="h3-side">orçada × executada · ponderada pelo valor (Σ margem R$ ÷ Σ valor) · obras com margem orçada</span></h3><div class="mm-grid">${bloco(grupos.and)}${bloco(grupos.con)}</div>`;
+  card.innerHTML=`<h3>Margem global <span class="h3-side">orçada × executada · ponderada pelo valor (Σ margem R$ ÷ Σ valor) · todos os lançamentos da obra; ano/mês filtram pela data de negociação</span></h3><div class="mm-grid">${bloco(grupos.and)}${bloco(grupos.con)}</div>`;
   const todosL=[...grupos.and.L,...grupos.con.L];
   card.querySelectorAll('[data-mm-obra]').forEach(el=>el.addEventListener('change',()=>{const x=todosL.find(y=>y.id===el.dataset.mmObra);if(x)mmMarcar(x,el.checked);mmSalvar();renderCardMargemMedia();}));
   card.querySelectorAll('[data-mm-det]').forEach(el=>el.addEventListener('toggle',()=>{if(el.open)mmAbertos.add(el.dataset.mmDet);else mmAbertos.delete(el.dataset.mmDet);}));
