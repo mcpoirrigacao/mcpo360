@@ -215,7 +215,7 @@ function loadSheetJs(){return new Promise((res,rej)=>{if(window.XLSX){res();retu
     <div class="totals-strip" id="strip-painel" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));"></div>
     <div class="card" id="card-margem-media" style="margin-bottom:16px;"></div>
     <div class="grid" style="grid-template-columns:1fr;">
-      <div class="card chart-card"><h3>Resumo Obra <span class="h3-side">principais clientes × tipo</span></h3><div class="chart-wrap" id="wrap-resumo-obra"><canvas id="chart-resumo-obra"></canvas></div></div>
+      <div class="card chart-card"><h3>Resumo Obra <span class="h3-side">principais clientes × tipo · custo e entrada de todos os lançamentos das obras; ano/mês pela data de negociação</span></h3><div class="chart-wrap" id="wrap-resumo-obra"><canvas id="chart-resumo-obra"></canvas></div></div>
       <div class="card chart-card"><h3>Balanço Financeiro <span class="h3-side">por tipo</span></h3><div class="chart-wrap" id="wrap-balanco"><canvas id="chart-balanco"></canvas></div></div>
       <div class="card chart-card"><h3>Custo por Categoria</h3><div class="chart-wrap" id="wrap-custo-categoria"><canvas id="chart-custo-categoria"></canvas></div></div>
       <div class="card chart-card" id="card-sem-custo"><h3>Categorias que não compõem custo <span class="h3-side" id="tot-sem-custo"></span></h3><div class="chart-wrap" id="wrap-sem-custo"><canvas id="chart-sem-custo"></canvas></div><p class="nota" id="vazio-sem-custo" style="display:none;margin:6px 0 0;">Nenhum lançamento de saída nessas categorias com os filtros atuais. As categorias são definidas em Parâmetros.</p></div>
@@ -841,7 +841,9 @@ function tooltipValorCompleto(){return {callbacks:{label:ctx=>` ${ctx.dataset.la
 function lancsParaGraficoTipo(base){return base.filter(l=>{const t=String(l.tipo||'').toUpperCase().trim();if(t!=='SAIDA'&&t!=='ENTRADA')return false;return !(t==='SAIDA'&&!categoriaComponeCusto(l.categoria));});}
 function renderGraficoResumoObra(base){
   const canvas=document.getElementById('chart-resumo-obra');if(!canvas||!window.Chart)return;
-  base=lancsParaGraficoTipo(base);
+  /* visão por obra: as obras vêm dos filtros (ano/mês pela data de negociação) e entram TODOS os lançamentos delas */
+  const idsObras=new Set(obrasFiltradasPeloPainel().map(o=>o.id));
+  base=lancsParaGraficoTipo(lancamentos.filter(l=>idsObras.has(l.obraId)));
   const porCliente={};
   obrasFiltradasPeloPainel().forEach(o=>{const v=n(o.valorNegociado);if(!v)return;const c=clientePorId(o.clienteId);const cli=c?c.nome:'(sem cliente)';porCliente[cli]=porCliente[cli]||{};porCliente[cli].NEGOCIADO=(porCliente[cli].NEGOCIADO||0)+v;});
   base.forEach(l=>{
