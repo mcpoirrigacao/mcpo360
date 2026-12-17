@@ -1076,7 +1076,7 @@ function renderCardMargemMedia(baseLancamentos){
         <span style="font-family:var(--fonte-dado);${corMargem(x.exeP)}" title="Margem executada">${fmtPctMargem(x.exeP)}</span></label>`;
     const ord=(a,b)=>b.exeV-a.exeV;
     const semL=g.L.filter(x=>x.semOrc).sort(ord);
-    const lista=comOrc.slice().sort(ord).map(linha).join('')+(semL.length?`<div style="margin-top:10px;font-size:.7rem;font-weight:700;color:var(--texto-suave);text-transform:uppercase;letter-spacing:.4px;">Concluídas sem orçamento — entram só na margem executada (${selSem}/${semL.length})</div>`+semL.map(linha).join(''):'');
+    const lista=comOrc.slice().sort(ord).map(linha).join('')+(semL.length?`<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.7rem;font-weight:700;color:var(--texto-suave);text-transform:uppercase;letter-spacing:.4px;cursor:pointer;" title="Marcar/desmarcar todas as concluídas sem orçamento"><input type="checkbox" data-mm-semtodas="${g.k}" data-parcial="${selSem>0&&selSem<semL.length?1:0}" ${selSem===semL.length?'checked':''}>Concluídas sem orçamento — entram só na margem executada (${selSem}/${semL.length})</label>`+semL.map(linha).join(''):'');
     return `<div class="mm-bloco"><div class="mm-tit"><span>${g.t}</span><span class="reg R1">${int(sel.length)}${sel.length!==g.L.length?' de '+int(g.L.length):''} obra(s)${selSem?' · '+selSem+' sem orç.':''}</span></div>
       <div class="mm-vals"><div><div class="l">Margem orçada</div><div class="v" style="${corMargem(mo)}">${fmtPctMargem(mo)}</div>${sub(t.orcM,t.orcV)}</div>
       <div><div class="l">Margem executada</div><div class="v" style="${corMargem(me)}">${fmtPctMargem(me)}</div>${sub(t.exeM,t.exeV)}</div>
@@ -1090,6 +1090,7 @@ function renderCardMargemMedia(baseLancamentos){
   const todosL=[...grupos.and.L,...grupos.con.L];
   card.querySelectorAll('[data-mm-obra]').forEach(el=>el.addEventListener('change',()=>{const x=todosL.find(y=>y.id===el.dataset.mmObra);if(x)mmMarcar(x,el.checked);mmSalvar();renderCardMargemMedia();}));
   card.querySelectorAll('[data-mm-det]').forEach(el=>el.addEventListener('toggle',()=>{if(el.open)mmAbertos.add(el.dataset.mmDet);else mmAbertos.delete(el.dataset.mmDet);}));
+  card.querySelectorAll('[data-mm-semtodas]').forEach(el=>{if(el.dataset.parcial==='1')el.indeterminate=true;el.addEventListener('change',()=>{grupos[el.dataset.mmSemtodas].L.filter(x=>x.semOrc).forEach(x=>mmMarcar(x,el.checked));mmSalvar();renderCardMargemMedia();});});
   const marcar=(k,excluir)=>{grupos[k].L.forEach(x=>mmMarcar(x,!excluir));mmSalvar();renderCardMargemMedia();};
   card.querySelectorAll('[data-mm-todas]').forEach(el=>el.addEventListener('click',()=>marcar(el.dataset.mmTodas,false)));
   card.querySelectorAll('[data-mm-nenhuma]').forEach(el=>el.addEventListener('click',()=>marcar(el.dataset.mmNenhuma,true)));
