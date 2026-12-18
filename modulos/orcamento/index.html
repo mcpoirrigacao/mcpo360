@@ -556,7 +556,7 @@ function loadMsal(){
                 Valor Final da Proposta <span style="font-size:.72rem;font-weight:400;">(editável)</span>
                 <span id="aviso-valor-min" style="display:block;font-size:.72rem;font-weight:400;color:var(--texto-suave);margin-top:2px;"></span>
               </td>
-              <td style="padding:8px 10px;text-align:right;"><input type="number" id="i-valorfinal" step="0.01" style="width:160px;padding:6px 8px;border:1px solid var(--borda);border-radius:4px;text-align:right;font-family:var(--fonte-dado);font-size:.85rem;background:#fffdf9;"></td>
+              <td style="padding:8px 10px;text-align:right;"><input type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" id="i-valorfinal" style="width:160px;padding:6px 8px;border:1px solid var(--borda);border-radius:4px;text-align:right;font-family:var(--fonte-dado);font-size:.85rem;background:#fffdf9;"></td>
             </tr>
             <tr style="border-bottom:1px solid var(--areia-escura);background:var(--areia);">
               <td style="padding:8px 10px;color:var(--texto-suave);">Imposto sobre Proposta</td>
@@ -907,6 +907,19 @@ let state = defaultState();
 
 /* ---------- helpers ---------- */
 function n(v){const x=Number(v); return isFinite(x)?x:0;}
+/* campo de valor com máscara (R$ pt-BR): aceita 3.097.571,50 · 3097571,50 · 3097571.50 */
+function parseMoeda(v){
+  let t=String(v==null?'':v).replace(/[R$\s]/g,'').trim(); if(!t) return null;
+  if(t.includes(',')) t=t.replace(/\./g,'').replace(',','.');
+  else if(!/^\d+\.\d{1,2}$/.test(t)) t=t.replace(/\./g,'');
+  const x=Number(t); return isFinite(x)?x:null;
+}
+function fmtMoedaInput(v){ if(v===null||v===undefined||v==='') return ''; const x=Number(v); return isFinite(x)?x.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):''; }
+function ligarMascaraMoeda(el){
+  if(!el||el._mascara) return; el._mascara=true;
+  el.addEventListener('input',()=>{ const pos=el.selectionStart; const limpo=el.value.replace(/[^\d.,]/g,''); if(limpo!==el.value){ el.value=limpo; try{el.setSelectionRange(pos-1,pos-1);}catch(e){} } });
+  el.addEventListener('blur',()=>{ const x=parseMoeda(el.value); el.value = x==null ? '' : fmtMoedaInput(x); });
+}
 function brl(v){return (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
 function num2(v){return (v||0).toLocaleString('pt-BR',{maximumFractionDigits:2});}
 function ceilDiv(a,b){ if(b<=0) return 0; return Math.ceil(a/b); }
@@ -1113,7 +1126,7 @@ const SIMPLE_BINDINGS = [
   ['i-desconto','financeiro','desconto','num'],
   ['i-imposto','financeiro','imposto','num'],
   ['i-margem','financeiro','margem','num'],
-  ['i-valorfinal','financeiro','valorFinalManual','numOrNull'],
+  ['i-valorfinal','financeiro','valorFinalManual','moneyOrNull'],
   ['i-observacoes','_root','observacoes','text'],
   ['i-obsinternas','_root','observacoesInternas','text'],
 ];
@@ -1162,10 +1175,12 @@ function bindSimpleInputs(){
   SIMPLE_BINDINGS.forEach(([id,group,key,type])=>{
     const el=document.getElementById(id);
     if(!el) return;
+    if(type==='moneyOrNull') ligarMascaraMoeda(el);
     el.addEventListener('input', ()=>{
       let v=el.value;
       if(type==='num') v=n(v);
       else if(type==='numOrNull') v = (v==='' ? null : n(v));
+      else if(type==='moneyOrNull') v = parseMoeda(v);
       if(group==='_root') state[key]=v; else state[group][key]=v;
       if(group==='_root') renderProposta(); else recalc();
     });
@@ -1276,7 +1291,7 @@ function bindSimpleInputs(){
         const piso = r.valorMinimoPermitido;
         if(n(state.financeiro.valorFinalManual) < piso){
           state.financeiro.valorFinalManual = Number(piso.toFixed(2));
-          elVF.value = state.financeiro.valorFinalManual;
+          elVF.value = fmtMoedaInput(state.financeiro.valorFinalManual);
           toast('Valor mínimo desta obra: ' + brl(piso) + ' (margem/desconto)');
           r = compute();
         }
@@ -1325,11 +1340,11 @@ function preencherVendedorAuto(){
 
 function fillSimpleInputsFromState(){
   if(state && state.info) state.info.hectares = haNumero(state.info.hectares);
-  SIMPLE_BINDINGS.forEach(([id,group,key])=>{
+  SIMPLE_BINDINGS.forEach(([id,group,key,type])=>{
     const el=document.getElementById(id);
     if(!el) return;
     const v = (group==='_root') ? state[key] : state[group][key];
-    el.value = (v===null || v===undefined) ? '' : v;
+    el.value = type==='moneyOrNull' ? fmtMoedaInput(v) : ((v===null || v===undefined) ? '' : v);
   });
   preencherVendedorAuto();
 }
@@ -1923,7 +1938,7 @@ document.getElementById('btn-liberar-desconto').addEventListener('click', async 
     if(state.financeiro.valorFinalManual != null && n(state.financeiro.valorFinalManual) < r2.valorMinimoPermitido){
       state.financeiro.valorFinalManual = Number(r2.valorMinimoPermitido.toFixed(2));
       const elv = document.getElementById('i-valorfinal');
-      if(elv) elv.value = state.financeiro.valorFinalManual;
+      if(elv) elv.value = fmtMoedaInput(state.financeiro.valorFinalManual);
     }
     recalc();
     if(state._histId){
@@ -1945,7 +1960,7 @@ document.getElementById('btn-liberar-desconto').addEventListener('click', async 
   let digitado; // desconto resultante
 
   if(usarValorFinal){
-    const vf = n(vfDigitado);
+    const vf = n(parseMoeda(vfDigitado));
     state.financeiro.valorFinalManual = vf;
     const base = compute().valorSemDesconto;
     let d = (base > 0) ? (1 - vf/base) * 100 : 0;
@@ -1969,7 +1984,7 @@ document.getElementById('btn-liberar-desconto').addEventListener('click', async 
   state.financeiro.margemNaAutorizacao = snap.margemReal;
   state.financeiro.valorNaAutorizacao  = snap.valorFinal;
   if(elDescLib) elDescLib.value = digitado;
-  if(usarValorFinal && elVFLib) elVFLib.value = state.financeiro.valorFinalManual;
+  if(usarValorFinal && elVFLib) elVFLib.value = fmtMoedaInput(state.financeiro.valorFinalManual);
   recalc();
 
   const resumo = usarValorFinal
